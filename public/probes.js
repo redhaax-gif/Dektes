@@ -177,6 +177,6 @@ function showProof(results,evidence){
   }
   $('proof').hidden=false
   $('trace').parentElement.hidden=!lab
-  $('proofTitle').textContent=(measured+lab+uncertain)+' / '+catalogue.length+' contrôles lancés'
+  $('proofTitle').textContent=measured+' / '+catalogue.length+' résultats interprétables'
   $('breakdown').textContent=measured+' résultats interprétables · '+uncertain+' tentatives indéterminées · '+lab+' essais de laboratoire uniquement. Ces essais ne mesurent pas votre sortie Internet.'+(missing.length?' Sans preuve de lancement · '+missing.join(', '):'')
 }

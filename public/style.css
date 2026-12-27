@@ -95,3 +95,10 @@ input[type=checkbox]{accent-color:#e4ab63}
 #trace b{padding:0}
 .labOnly{background:#e2ebf5;color:#26496e}
 .item .proofNote{color:#26496e}
+#internet{max-width:66%;margin-top:20px}
+#internet label{display:block;font-weight:600;cursor:pointer;font-size:15px}
+#internet small{display:block;color:#d1dfd9;line-height:1.55}
+#liveOptions{margin-top:10px}
+#liveOptions label{font-weight:400;margin:5px 0}
+#dnsRef{color:var(--ink)}
+@media(max-width:850px){#internet{max-width:100%}}

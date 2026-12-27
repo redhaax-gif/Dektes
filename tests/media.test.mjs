@@ -141,3 +141,14 @@ test('hanging async APIs (WebGPU, permissions, enumerateDevices, OfflineAudio) t
   assert.equal(results.get(95).state, 'unknown');
   assert.equal(results.get(100).state, 'unknown');
 });
+test('permission de presse-papiers non prise en charge ou en échec, aucune lecture',async()=>{
+  for(const [err,expected] of [[TypeError,'absent'],[Error,'unknown']]){
+    let accessed=false
+    const {results}=await runScan({navigator:{
+      clipboard:{read(){accessed=true},readText(){accessed=true}},
+      permissions:{async query(){throw new err('unsupported')}}
+    }})
+    assert.equal(results.get(100).state,expected)
+    assert.equal(accessed,false)
+  }
+})

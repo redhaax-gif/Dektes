@@ -2,7 +2,7 @@
 
 [![Validation](https://github.com/redhaax-gif/dektes/actions/workflows/validation.yml/badge.svg)](https://github.com/redhaax-gif/dektes/actions/workflows/validation.yml)
 
-**Que révèle votre navigateur ?** Dektès est un diagnostic libre en français. Explorez neuf familles de signaux, examinez les résultats et comparez deux configurations sans recourir à un service de test tiers.
+**Que révèle votre navigateur ?** Dektès propose un diagnostic local et des mesures Internet facultatives. Comparez deux passages et examinez la source de chaque résultat.
 
 [Mode d’emploi](docs/UTILISATION.md) · [Étude des cinq outils](docs/ETUDE.md) · [Confidentialité et limites](docs/security/threat-model.md)
 
@@ -10,16 +10,14 @@
 
 ### Essayer
 
-Téléchargez [le fichier autonome](dist/index.html) avec le bouton de téléchargement de GitHub puis ouvrez-le dans un navigateur moderne. Pour ajouter les observations HTTP, lancez `node server.mjs` avec Node.js 22 ou supérieur et ouvrez [la page locale](http://127.0.0.1:8787). Aucune dépendance npm.
+Sur Linux, décompressez [la dernière version](https://github.com/redhaax-gif/dektes/releases/latest) et lancez `node local-firefox.mjs` avec Node.js 22, Firefox, OpenSSL et certutil (libnss3-tools). Le profil temporaire dispose du HTTPS natif. Pour utiliser votre navigateur habituel en HTTP local, lancez `node server.mjs` et ouvrez <http://127.0.0.1:8787>. Le fichier [HTML autonome](dist/index.html) est réservé au diagnostic hors ligne.
 
-Pour le mode le plus complet sans frontal sous Linux, lancer `node local-firefox.mjs` avec Firefox, OpenSSL et certutil (libnss3-tools). Dans le profil temporaire, utiliser **Analyse approfondie avec vérification en laboratoire**, puis lancer une deuxième analyse dans les 15 minutes. Le bilan distingue les échanges locaux et les observations qui nécessitent un témoin distant.
+### Mesurer sa connexion
 
-Le parcours approfondi peut lancer les **127 contrôles** avec le serveur Node, OpenSSL, IPv6 local et une fenêtre témoin autorisée. En hébergement, configurez le [second site de stockage](docs/UTILISATION.md). Le fichier HTML seul reste limité.
+1. Cochez **Mesurer ma connexion Internet** après avoir lu la liste des services. Laissez les options DNS, WebRTC et stockage actives pour la couverture maximale.
+2. Lancez l’analyse et autorisez la fenêtre témoin. Sélectionnez **Mesurer une seconde fois** dans les 15 minutes pour les contrôles de comparaison et de persistance.
+3. Vérifiez les résultats incertains et les contrôles non exécutés. Une indisponibilité, un quota, l’absence d’IPv6 ou un navigateur restrictif peuvent limiter la couverture.
 
-### Interpréter
+Les essais de laboratoire sont exclus du total interprétable. Une absence d’API ou un statut de permission non pris en charge est une observation. Aucun score d’anonymat n’est déduit. Le rapport JSON exporte les états sans les valeurs brutes.
 
-Les **127 entrées** forment un référentiel. La mention **Labo seul** signale un test fonctionnel contrôlé sans mesure réelle de la connexion. Le compteur de lancement inclut aussi les tentatives indéterminées. Le bilan distingue les observations, les refus, les absences, les incertitudes et les contrôles non exécutés. Une API disponible ne prouve aucune transmission. Le laboratoire local vérifie IPv4, IPv6, DNS, UDP et TLS sur la machine. Le DNS public, STUN distant, la double pile Internet et les paramètres TCP détaillés restent hors couverture. Le bilan explique les prérequis de chaque ligne.
-
-Un second passage compare les valeurs dans l’onglet. L’export JSON permet de comparer les états entre profils sans y inclure les valeurs brutes.
-
-Licence GPL-3.0-only.
+Licence GPL-3.0-only. La liste de langues dérivée de CLDR est sous [licence Unicode](docs/UNICODE-LICENSE.txt).

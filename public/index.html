@@ -18,8 +18,16 @@
 <p id="intro">Examinez les informations accessibles à une page web, puis comparez deux configurations. Les résultats restent dans cet onglet.</p>
 <button id="run">Lancer l’analyse <b>↗</b></button>
 <button id="import">Importer une référence</button><input id="file" type="file" accept=".json" hidden>
-<div id="extended" hidden><label><input id="full" type="checkbox"> Analyse approfondie avec vérification en laboratoire</label>
-<small>Active WebRTC local, un cookie de 15 minutes et, si disponible, une fenêtre de comparaison. Les essais du serveur sont séparés des mesures Internet.</small></div>
+<section id="internet" hidden>
+<label><input type="checkbox" id="live" autocomplete="off"> Mesurer ma connexion Internet</label>
+<small>ipify, IPQuery et ipapi.is verront votre IP de sortie. dnscheck.tools observera les résolveurs. Cloudflare STUN peut voir une autre IP via WebRTC. Les services reçoivent aussi les métadonnées des requêtes. Le bilan reste dans cet onglet. Cette option présélectionne les vérifications locales ci-dessous.</small>
+<div id="liveOptions" hidden>
+<label><input type="checkbox" id="dnsLive" autocomplete="off" checked> DNS réel</label>
+<label><input type="checkbox" id="stunLive" autocomplete="off" checked> UDP et WebRTC externes</label>
+<label>Résolveur attendu, facultatif <input id="dnsRef" placeholder="IPv4 ou IPv6" autocomplete="off"></label>
+</div></section>
+<div id="extended" hidden><label><input id="full" type="checkbox"> Vérifications locales approfondies</label>
+<small>Active WebRTC local, un témoin de 15 minutes et, si disponible, une fenêtre de comparaison. Les essais du laboratoire ne sont jamais comptés comme observations réelles.</small></div>
 <details id="route"><summary>Options de diagnostic</summary>
 <label><input type="checkbox" id="ice"> Tester WebRTC et UDP entre deux pairs de cet onglet, sans serveur STUN. Peut provoquer du trafic sur le réseau local.</label>
 <div id="online" hidden>
@@ -61,7 +69,7 @@
 <h3>Comparer deux configurations</h3>
 <p>Relancez dans cet onglet pour comparer les valeurs à la première analyse. Pour changer de profil, exportez les états puis importez le fichier dans l’autre profil. Seuls les changements d’état seront comparés. Gardez la même taille de fenêtre et la même version du navigateur.</p>
 <h3>Confidentialité</h3>
-<p>Aucun site de test tiers. Les essais créent puis suppriment des témoins de stockage. Une fermeture brutale peut en laisser. La caméra, le micro et la position ne sont jamais activés. Les résultats affichés et les fichiers exportés peuvent être sensibles.</p>
+<p>Seul le mode Internet interroge les services tiers indiqués avant le lancement. Le site témoin de stockage est affiché si configuré. Les essais créent puis suppriment des témoins de stockage. Une fermeture brutale peut en laisser. La caméra, le micro et la position ne sont jamais activés. Les résultats affichés et les fichiers exportés peuvent être sensibles.</p>
 <p>Un hébergeur voit les requêtes habituelles, dont votre adresse réseau. Pour travailler hors ligne, utilisez le fichier autonome.</p>
 </dialog>
 <script>/*APP*/</script>

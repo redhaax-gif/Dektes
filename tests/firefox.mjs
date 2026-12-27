@@ -30,7 +30,7 @@ try{
   async function send(method,params={}){
     socket.send(JSON.stringify({id:++id,method,params}))
     for(;;){
-      const [m]=await once(socket,'message',{signal:AbortSignal.timeout(16000)})
+      const [m]=await once(socket,'message',{signal:AbortSignal.timeout(30000)})
       const reply=JSON.parse(m.data)
       if(reply.id!==id)continue
       if(reply.error)throw Error(reply.message)
@@ -44,6 +44,27 @@ try{
     if(r.exceptionDetails)throw Error(r.exceptionDetails.text)
     return r.result.value
   }
+  if(process.env.DEKTES_LIVE==='yes'){
+    const url=(secure?'https':'http')+'://127.0.0.1:'+app.address().port+'/'
+    await send('browsingContext.navigate',{context,url,wait:'complete'})
+    assert.equal(await run("$('live').checked"),false)
+    await run("$('live').click();scan()")
+    for(let i=0;i<2;i++){
+      console.log(await run("current[122].value"))
+      console.log('Permission',await run("current[100].value"))
+      assert.equal(await run("Object.values(current).some(v=>v.proof!==undefined)"),false)
+      console.log(await run("JSON.stringify(catalogue.filter(x=>['skip','unknown'].includes(current[x.id].state)).map(x=>[x.id,current[x.id].state]))"))
+      console.log(await run("JSON.stringify([1,2,3,4,5,6,10,11,12,13,14,54,55,124,125].map(id=>[id,current[id].state,current[id].state==='unknown'||[3,5,6,11,124,125].includes(id)?current[id].value:'']))"))
+      assert.equal(await run("[1,2,4,10].every(id=>current[id].state!=='visible'||!document.body.textContent.includes(current[id].value))"),true)
+      assert.equal(await run("reduced(current).states.every(valid)&&!JSON.stringify(reduced(current)).includes('.')"),true)
+      if(!i)await run('scan()')
+    }
+    assert.equal(await run("Object.values(current).filter(x=>['skip','unknown'].includes(x.state)).length"),0)
+    assert.equal(await run("[1,2,3,4,5,6,10,11,12,13,14,54,55,124].every(id=>current[id].state!=='skip'&&!current[id].proof)"),true)
+    assert.equal(await run("current[1].state==='visible'||current[2].state==='visible'"),true)
+    await run("$('reset').click()")
+    assert.equal(await run("!current&&!base&&!$('live').checked"),true)
+  }else{
   for(const url of [...(secure?[]:[new URL('../dist/index.html',import.meta.url).href]),(secure?'https':'http')+'://127.0.0.1:'+app.address().port+'/']){
     await send('browsingContext.navigate',{context,url,wait:'complete'})
     const http=url.startsWith('http')
@@ -118,7 +139,8 @@ try{
       console.log(await run('current[112].value'))
       console.log('Étendu',await run('current[122].value'))
       console.log(await run("$('breakdown').textContent"))
-      assert.equal(await run("$('proofTitle').textContent.startsWith('127 / 127')"),true)
+      assert.equal(await run("parseInt($('proofTitle').textContent)===Object.values(current).filter(v=>!['skip','unknown'].includes(v.state)).length"),true)
+      assert.equal(await run("$('proofTitle').textContent.startsWith('127 / 127')"),false)
       assert.equal(await run("catalogue.every(x=>current[x.id].state!=='skip'||!!current[x.id].proof)"),true)
       assert.equal(await run("catalogue.every(x=>current[x.id].value!=='Erreur ou délai dépassé')"),true)
       assert.equal(await run("JSON.stringify(reduced(current)).includes('192.0.2.')"),false)
@@ -128,7 +150,8 @@ try{
       await run('scan()')
       console.log('Étendu après deuxième lecture',await run('current[122].value'))
       assert.equal(await run('current[113].state'),'info')
-      assert.equal(await run("$('proofTitle').textContent.startsWith('127 / 127')"),true)
+      assert.equal(await run("parseInt($('proofTitle').textContent)===Object.values(current).filter(v=>!['skip','unknown'].includes(v.state)).length"),true)
+      assert.equal(await run("$('proofTitle').textContent.startsWith('127 / 127')"),false)
       assert.equal(await run("document.cookie.includes('dektes_visit')"),false)
       assert.deepEqual(JSON.parse(await run("JSON.stringify(catalogue.filter(x=>current[x.id].state==='skip').map(x=>x.id))")),[1,2,3,4,5,6,10,12,13,14,...(secure?[]:[26,27]),54,55,124])
     }
@@ -165,7 +188,8 @@ try{
       assert.equal(await run("document.cookie.includes('dektes_visit')"),false)
       await run("$('reset').click();$('full').click();scan()")
       console.log('Premier passage approfondi',await run("$('breakdown').textContent"))
-      assert.equal(await run("$('proofTitle').textContent.startsWith('127 / 127')"),true)
+      assert.equal(await run("parseInt($('proofTitle').textContent)===Object.values(current).filter(v=>!['skip','unknown'].includes(v.state)).length"),true)
+      assert.equal(await run("$('proofTitle').textContent.startsWith('127 / 127')"),false)
       assert.equal(await run("current[113].state==='skip'&&!!current[113].proof&&!!current[120].proof"),true)
       assert.equal(await run("current[1].state==='skip'&&current[1].proof.includes('127.0.0.1')"),true)
       assert.equal(await run("current[12].proof.includes('fictif')"),true)
@@ -179,6 +203,7 @@ try{
     }
     await run("$('reset').click()")
     assert.equal(await run("!current&&!base&&$('balance').hidden"),true)
+  }
   }
   console.log('Firefox OK')
 }finally{

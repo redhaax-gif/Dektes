@@ -10,9 +10,10 @@ for(const line of read('docs/observations.txt').trim().split(/\r?\n/)){
   rows.push({id:rows.length+1,group,mode,priority,name,note})
 }
 export function build(server=false){
-  const js=['browser','media','checks',...(server?['probes']:[]),'app'].map(name=>read('public/'+name+'.js')).join('\n;\n')
-  const template=read('public/index.html')
-  return (server?template.replace("connect-src 'self'","frame-src 'self'; connect-src 'self'"):template.replace("connect-src 'self'","connect-src 'none'")).replace('/*STYLE*/',()=>read('public/style.css'))
+  const js=['browser','media','checks',...(server?['probes','languages','internet']:[]),'app'].map(name=>read('public/'+name+'.js')).join('\n;\n')
+  let template=read('public/index.html')
+  if(!server)template=template.replace(/(<section id="internet" hidden>[\s\S]*?<small>)[^<]+/,'$1Mode hors ligne.')
+  return (server?template.replace("connect-src 'self'","frame-src 'self'; connect-src 'self' https://api.ipify.org https://api6.ipify.org https://api64.ipify.org https://api.ipquery.io https://api.ipapi.is https://*.test.dnscheck.tools wss://ws.dnscheck.tools"):template.replace("connect-src 'self'","connect-src 'none'")).replace('/*STYLE*/',()=>read('public/style.css'))
     .replace('/*APP*/',()=> 'const catalogue='+JSON.stringify(rows)+', backend='+server+';\n'+js)
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){

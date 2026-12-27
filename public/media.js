@@ -42,7 +42,7 @@ window.scanMedia = async function (put) {
       if (err && err.code === 'TIMEOUT') {
         return { state: null, unsupported: false, timedOut: true };
       }
-      return { state: null, unsupported: true, timedOut: false };
+      return { state: null, unsupported: err?.name==='TypeError', timedOut: false, invalidName: err?.name==='TypeError' };
     }
   }
 
@@ -654,7 +654,12 @@ window.scanMedia = async function (put) {
       else if (q.state === 'denied') safePut(100, 'Lecture refusée', 'blocked');
       else if (q.state === 'granted') safePut(100, 'Lecture autorisée (non lue)', 'visible');
       else if (q.state === 'prompt') safePut(100, 'Demande requise (non lue)', 'info');
-      else safePut(100, 'API présente, statut non consultable', 'unknown');
+      else if(q.invalidName){
+        const write=await queryPerm('clipboard-write')
+        if(write.invalidName)
+          safePut(100,'API disponible · statuts clipboard-read et clipboard-write non pris en charge. Accès inconnu, contenu non lu.','absent')
+        else safePut(100,'Statut de lecture indisponible · autorisation inconnue','unknown')
+      }else safePut(100, 'API présente, statut non consultable', 'unknown');
     }
   } catch (_) {
     safePut(100, 'Indéterminé', 'unknown');

@@ -1,5 +1,20 @@
 # Utiliser Dektès
 
+## Mesures Internet facultatives
+
+Le navigateur contacte les destinations indiquées uniquement si **Mesurer ma connexion Internet** est sélectionné au lancement. Les services voient les métadonnées des requêtes. Le bilan reste dans le navigateur. Ce mode peut révéler des adresses que vous cherchez à protéger. Désactiver les sous-tests DNS ou WebRTC si ces routes ne sont pas autorisées.
+
+- [ipify](https://www.ipify.org/) reçoit trois requêtes indépendantes pour IPv4, IPv6 et la double pile. L’absence de réponse ne permet pas de conclure au blocage. [IPQuery](https://ipquery.io/docs) et [ipapi.is](https://ipapi.is/developers.html) observent leur propre requête. Leurs données d’opérateur, de localisation et de classement sont des estimations. Les coordonnées ne figurent pas dans le bilan. Une différence d’adresse entre services est signalée. Une expiration des requêtes IP entraîne une seule nouvelle tentative.
+- [dnscheck.tools](https://dnscheck.tools/help) reçoit deux noms temporaires distincts. La page écoute les observations correspondantes du serveur faisant autorité et compte les demandes A et AAAA. Des caches, relais et répartitions de charge peuvent changer le résultat. Les adresses des résolveurs ne sont affichées qu’à la demande.
+- [Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/) reçoit un échange UDP WebRTC. Un candidat réflexif permet la comparaison avec la famille HTTPS correspondante. Un échec ne prouve aucune protection. Le navigateur ne demande ni caméra ni micro.
+- Le contrôle 55 compare la langue principale et les langues officielles ou utilisées par au moins 15 % du territoire selon les données Unicode CLDR de Babel 2.17. Ce seuil est une convention de présentation.
+- Les contrôles 6 et 124 acceptent une référence facultative. Sans référence, ils vérifient seulement la cohérence de deux réponses réelles. Deux résultats concordants ne prouvent pas qu’un VPN est actif.
+- Le contrôle 100 distingue une permission refusée, une requête non prise en charge et une erreur. Si Firefox ne reconnaît ni clipboard-read ni clipboard-write, seule l’absence de ces statuts est confirmée. L’accès effectif demeure inconnu et aucun contenu n’est lu.
+
+**Deux passages** dans le même onglet sont nécessaires. Le premier prépare le témoin et la référence. Le second compare les observations. La relecture du témoin ne prouve pas une fermeture du navigateur. Les adresses de référence ne sont envoyées à aucun fournisseur.
+
+Les vérifications Internet ne tournent pas dans la validation automatique GitHub. Pour reproduire le test volontaire sur un poste Linux autorisé, utiliser `DEKTES_LIVE=yes CERTUTIL="$(command -v certutil)" node tests/firefox.mjs`. Ajouter HOSTED=1 pour tester le contexte hébergé avec deux origines HTTPS sur la boucle locale. Ces commandes contactent les services externes deux fois, en utilisant le réseau réel du poste. Elles échouent si un contrôle demeure incertain ou non exécuté au second passage.
+
 ## Diagnostic
 
 1. Ouvrir le fichier autonome ou le serveur. L’analyse démarre uniquement au clic. Le chargement initial d’une page hébergée révèle déjà les métadonnées de connexion à son hébergeur.
@@ -24,7 +39,7 @@ La mesure décrit le **profil temporaire**. Pour examiner ses extensions et ses 
 
 ## Diagnostic local approfondi
 
-Lancer `node server.mjs`, puis ouvrir <http://127.0.0.1:8787>. Si le port est déjà utilisé, définir PORT sur un port libre. Le logiciel démarre sans frontal, sans élévation de privilèges et sans service public. Choisir **Analyse approfondie avec vérification en laboratoire** puis lancer le diagnostic. Ce choix active volontairement les tests suivants.
+Lancer `node server.mjs`, puis ouvrir <http://127.0.0.1:8787>. Si le port est déjà utilisé, définir PORT sur un port libre. Le logiciel démarre sans frontal, sans élévation de privilèges et sans service public. Choisir **Vérifications locales approfondies** puis lancer le diagnostic. Ce choix active volontairement les tests suivants.
 
 - Deux pairs WebRTC du même onglet tentent de transmettre un message. La livraison et le protocole de la paire sélectionnée sont vérifiés séparément. Le navigateur peut émettre du trafic sur le réseau local.
 - Une fenêtre temporaire et un cadre intégré comparent la visibilité d’un témoin de stockage sous les deux noms de la machine. Le blocage des fenêtres ou le refus du stockage rend le résultat incertain.
@@ -53,7 +68,7 @@ La première commande reconstruit le livrable. Les tests Node couvrent le serveu
 
 ## Couverture et témoins
 
-Le premier passage répète 35 mesures du navigateur pour vérifier leur stabilité immédiate. La comparaison de deux analyses est une étape distincte. La liste sous **Pourquoi certains contrôles sont-ils non testés ?** détaille les prérequis. Les incertitudes restent visibles même quand tous les tests logiciels passent.
+En mode local, le premier passage répète 35 mesures du navigateur pour vérifier leur stabilité immédiate. La comparaison de deux analyses est une étape distincte. La liste sous **Pourquoi certains contrôles sont-ils non testés ?** détaille les prérequis. Les incertitudes restent visibles même quand tous les tests logiciels passent.
 
 | Mesure | Condition |
 |---|---|
@@ -67,7 +82,7 @@ Le premier passage répète 35 mesures du navigateur pour vérifier leur stabili
 
 Pour le classement réseau, définir NETWORKS_FILE sur un fichier JSON local conforme à [cet exemple fictif](networks.example.json). La table est limitée à 4 096 préfixes IPv4 ou IPv6 et chargée au démarrage. La règle la plus précise l’emporte. N’utiliser que des données datées dont la redistribution est permise. Les champs descriptifs de la règle correspondante seront envoyés au navigateur. Les écarts de langue ou de zone ne démontrent aucune fuite.
 
-## Vérifier les 127 entrées
+## Essais complémentaires hors mode Internet
 
 Le mode approfondi exécute les mesures navigateur et complète les contrôles sans observation directe par des essais fonctionnels documentés. Pour la couverture complète, utiliser Node.js 22, OpenSSL, les boucles IPv4 et IPv6, un navigateur autorisant la fenêtre de comparaison et le cookie volontaire. Le fichier autonome ne peut pas ouvrir les sockets nécessaires.
 
@@ -80,7 +95,7 @@ Le mode approfondi exécute les mesures navigateur et complète les contrôles s
 | TCP, TLS et adresse attendue | Connexion entre sockets de test, certificat temporaire, validation de la source reçue. | Ne décrit pas les paquets de la liaison externe. |
 | Seconde visite et comparabilité | Un second document lit le témoin volontaire et compare deux paramètres dans le même onglet. | Relancer pour vérifier la réapparition entre visites. |
 
-Le détail **Labo seul** est indépendant de l’état observé. L’export v1 garde la valeur skip en l’absence d’observation réelle. Un échec du témoin ne valide pas le contrôle. Le compteur de lancements inclut les essais indéterminés et ne constitue pas un score de confidentialité.
+Le détail **Labo seul** est indépendant de l’état observé. L’export v1 garde la valeur skip en l’absence d’observation réelle. Un échec du témoin ne valide pas le contrôle. Les essais fictifs et indéterminés sont exclus du total des résultats interprétables.
 
 ### Second site de stockage en hébergement
 

@@ -11,3 +11,6 @@ Mesurer le trajet de la page, proposer un laboratoire complémentaire limité à
 
 ## Couverture par preuve
 Deux bilans séparés. Le diagnostic actuel conserve ses états et ses limites. Une vérification approfondie supplémentaire teste les contrôles manquants sur des échanges en boucle locale et des références documentaires étiquetées. Aucun résultat de laboratoire ne compte comme une mesure Internet. Un test en erreur ou absent reste visible. Valider sur HTTP, HTTPS et une instance hébergée de test.
+
+## Mesures Internet réelles
+Le compteur du profil exclut définitivement les essais de laboratoire et les résultats incertains. Ajouter un mode réseau explicite, sans envoi du bilan. Comparer les observations d’adresses et deux résolutions réelles. Toute référence non fournie reste identifiée comme une comparaison de cohérence. Vérifier les réponses depuis Firefox, les refus, la remise à zéro et la réduction des rapports.

@@ -102,6 +102,13 @@ input[type=checkbox]{accent-color:#e4ab63}
 #trace b{padding:0}
 .labOnly{background:#e2ebf5;color:#26496e}
 .item .proofNote{color:#26496e}
+#internet{max-width:66%;margin-top:20px}
+#internet label{display:block;font-weight:600;cursor:pointer;font-size:15px}
+#internet small{display:block;color:#d1dfd9;line-height:1.55}
+#liveOptions{margin-top:10px}
+#liveOptions label{font-weight:400;margin:5px 0}
+#dnsRef{color:var(--ink)}
+@media(max-width:850px){#internet{max-width:100%}}
 </style>
 <body data-hosted="no" data-peer="">
 <header><div class="wrap bar">
@@ -115,8 +122,16 @@ input[type=checkbox]{accent-color:#e4ab63}
 <p id="intro">Examinez les informations accessibles à une page web, puis comparez deux configurations. Les résultats restent dans cet onglet.</p>
 <button id="run">Lancer l’analyse <b>↗</b></button>
 <button id="import">Importer une référence</button><input id="file" type="file" accept=".json" hidden>
-<div id="extended" hidden><label><input id="full" type="checkbox"> Analyse approfondie avec vérification en laboratoire</label>
-<small>Active WebRTC local, un cookie de 15 minutes et, si disponible, une fenêtre de comparaison. Les essais du serveur sont séparés des mesures Internet.</small></div>
+<section id="internet" hidden>
+<label><input type="checkbox" id="live" autocomplete="off"> Mesurer ma connexion Internet</label>
+<small>Mode hors ligne.</small>
+<div id="liveOptions" hidden>
+<label><input type="checkbox" id="dnsLive" autocomplete="off" checked> DNS réel</label>
+<label><input type="checkbox" id="stunLive" autocomplete="off" checked> UDP et WebRTC externes</label>
+<label>Résolveur attendu, facultatif <input id="dnsRef" placeholder="IPv4 ou IPv6" autocomplete="off"></label>
+</div></section>
+<div id="extended" hidden><label><input id="full" type="checkbox"> Vérifications locales approfondies</label>
+<small>Active WebRTC local, un témoin de 15 minutes et, si disponible, une fenêtre de comparaison. Les essais du laboratoire ne sont jamais comptés comme observations réelles.</small></div>
 <details id="route"><summary>Options de diagnostic</summary>
 <label><input type="checkbox" id="ice"> Tester WebRTC et UDP entre deux pairs de cet onglet, sans serveur STUN. Peut provoquer du trafic sur le réseau local.</label>
 <div id="online" hidden>
@@ -158,7 +173,7 @@ input[type=checkbox]{accent-color:#e4ab63}
 <h3>Comparer deux configurations</h3>
 <p>Relancez dans cet onglet pour comparer les valeurs à la première analyse. Pour changer de profil, exportez les états puis importez le fichier dans l’autre profil. Seuls les changements d’état seront comparés. Gardez la même taille de fenêtre et la même version du navigateur.</p>
 <h3>Confidentialité</h3>
-<p>Aucun site de test tiers. Les essais créent puis suppriment des témoins de stockage. Une fermeture brutale peut en laisser. La caméra, le micro et la position ne sont jamais activés. Les résultats affichés et les fichiers exportés peuvent être sensibles.</p>
+<p>Seul le mode Internet interroge les services tiers indiqués avant le lancement. Le site témoin de stockage est affiché si configuré. Les essais créent puis suppriment des témoins de stockage. Une fermeture brutale peut en laisser. La caméra, le micro et la position ne sont jamais activés. Les résultats affichés et les fichiers exportés peuvent être sensibles.</p>
 <p>Un hébergeur voit les requêtes habituelles, dont votre adresse réseau. Pour travailler hors ligne, utilisez le fichier autonome.</p>
 </dialog>
 <script>const catalogue=[{"id":1,"group":"Route et résolution","mode":"Réseau","priority":"Prioritaire","name":"Adresse de sortie IPv4","note":"Comparer l’adresse reçue par le serveur à la sortie attendue si elle est connue. La masquer par défaut."},{"id":2,"group":"Route et résolution","mode":"Réseau","priority":"Prioritaire","name":"Adresse de sortie IPv6","note":"Utiliser une destination IPv6 dédiée. Distinguer une route absente du respect d’une interdiction."},{"id":3,"group":"Route et résolution","mode":"Réseau","priority":"Extension","name":"Famille choisie en double pile","note":"Comparer la famille du premier contact et les tests séparés IPv4 et IPv6."},{"id":4,"group":"Route et résolution","mode":"Réseau","priority":"Prioritaire","name":"Résolveurs DNS observés","note":"Consigner les résolveurs récursifs vus par le DNS faisant autorité. Une chaîne de relais reste possible."},{"id":5,"group":"Route et résolution","mode":"Réseau","priority":"Prioritaire","name":"Couverture A et AAAA","note":"Compter les questions DNS observées par type. Une question AAAA ne prouve pas une connexion IPv6."},{"id":6,"group":"Route et résolution","mode":"Réseau","priority":"Prioritaire","name":"DNS attendu et observé","note":"Comparer avec la politique et les témoins locaux. Un fournisseur différent ne prouve pas une fuite."},{"id":7,"group":"Route et résolution","mode":"Page","priority":"Prioritaire","name":"Disponibilité WebRTC","note":"Tester la présence de la fonction de connexion. Une API exposée ne démontre aucun trafic."},{"id":8,"group":"Route et résolution","mode":"Page","priority":"Extension","name":"Types de candidats ICE","note":"Indiquer les catégories d’adresses accessibles à la page sans publier les valeurs ni les descriptions de session."},{"id":9,"group":"Route et résolution","mode":"Page","priority":"Extension","name":"Masquage mDNS","note":"Distinguer nom local masqué et adresse numérique. Aucune résolution de nom local."},{"id":10,"group":"Route et résolution","mode":"Réseau","priority":"Extension","name":"Adresse observée via WebRTC","note":"Comparer avec la sortie HTTPS sur un service STUN dédié du scanner. Ne jamais ouvrir une route interdite pour le test."},{"id":11,"group":"Route et résolution","mode":"Réseau","priority":"Extension","name":"Disponibilité UDP","note":"Séparer tentative refusée, trajet indisponible et datagramme réellement reçu par la sonde consentie."},{"id":12,"group":"Route et résolution","mode":"Réseau","priority":"Extension","name":"Opérateur et système autonome","note":"Estimer localement le réseau de sortie si une base hors ligne datée est disponible."},{"id":13,"group":"Route et résolution","mode":"Réseau","priority":"Extension","name":"Région et fuseau estimés par IP","note":"Afficher une estimation grossière avec source et date. Ne pas en déduire une position précise."},{"id":14,"group":"Route et résolution","mode":"Réseau","priority":"Extension","name":"Type de réseau de sortie","note":"Une classification hébergement ou accès résidentiel reste une estimation. Aucun point de fuite automatique."},{"id":15,"group":"HTTP et transport","mode":"Origine","priority":"Prioritaire","name":"Agent utilisateur HTTP","note":"Comparer l’en-tête réellement reçu à la déclaration JavaScript."},{"id":16,"group":"HTTP et transport","mode":"Origine","priority":"Prioritaire","name":"Langues HTTP","note":"Comparer les langues annoncées par la requête et la page, ordre et réductions compris."},{"id":17,"group":"HTTP et transport","mode":"Origine","priority":"Extension","name":"Formats acceptés","note":"Résumer les familles MIME annoncées pour le document de test."},{"id":18,"group":"HTTP et transport","mode":"Origine","priority":"Extension","name":"Compression acceptée","note":"Lister les encodages reçus. Un intermédiaire peut modifier les en-têtes."},{"id":19,"group":"HTTP et transport","mode":"Origine","priority":"Extension","name":"Référent","note":"Tester entre deux chemins synthétiques et indiquer si l’origine ou le chemin est transmis. Aucune URL personnelle."},{"id":20,"group":"HTTP et transport","mode":"Origine","priority":"Extension","name":"Contexte de navigation","note":"Relever uniquement les métadonnées de requêtes de test sur des origines contrôlées."},{"id":21,"group":"HTTP et transport","mode":"Origine","priority":"Prioritaire","name":"Client Hints par défaut","note":"Identifier les catégories spontanément envoyées par le navigateur lors de la première visite."},{"id":22,"group":"HTTP et transport","mode":"Origine","priority":"Extension","name":"Client Hints sollicités","note":"Comparer la réponse aux demandes du serveur et les catégories lisibles par la page. Ne pas conserver le modèle."},{"id":23,"group":"HTTP et transport","mode":"Origine","priority":"Prioritaire","name":"Signal GPC reçu","note":"Vérifier la réception du signal de refus par le serveur indépendamment de la propriété JavaScript."},{"id":24,"group":"HTTP et transport","mode":"Origine","priority":"Extension","name":"Signal DNT reçu","note":"Distinguer en-tête absent et refus explicite. Ce signal est déclaratif."},{"id":25,"group":"HTTP et transport","mode":"Réseau","priority":"Prioritaire","name":"En-têtes de relais","note":"Signaler si un intermédiaire annonce une adresse supplémentaire. Ne pas déduire l’IP réelle d’un en-tête non fiable."},{"id":26,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"Version TLS négociée","note":"Observer au point de terminaison du scanner. Signaler si une autre machine termine la connexion."},{"id":27,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"Caractéristiques TLS visibles","note":"Distinguer paramètres proposés et négociés. Résumer les familles sans créer d’identifiant réutilisable."},{"id":28,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"Version HTTP","note":"Relever le protocole effectivement utilisé sur le serveur de test."},{"id":29,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"Comportement HTTP/2","note":"Distinguer paramètres reçus et absence de négociation. Ne pas inférer un moteur avec certitude."},{"id":30,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"QUIC et HTTP/3","note":"Distinguer protocole annoncé, utilisé ou interdit. Un accès limité à TCP ne permet pas de confirmer le fonctionnement en UDP."},{"id":31,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"Caractéristiques TCP","note":"Qualifier uniquement la liaison qui atteint le serveur. Elle peut appartenir au relais."},{"id":32,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"Paquets et latence","note":"Distinguer caractéristiques du chemin et propriétés du PC. Ne pas diagnostiquer un VPN sur une valeur isolée."},{"id":33,"group":"Navigateur et système","mode":"Page","priority":"Prioritaire","name":"Agent utilisateur JavaScript","note":"Distinguer ce que le script peut lire de ce que le serveur reçoit."},{"id":34,"group":"Navigateur et système","mode":"Page","priority":"Prioritaire","name":"Plateforme et famille du système","note":"Présenter la déclaration du navigateur. Les réglages de confidentialité peuvent la réduire."},{"id":35,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Fournisseur et version","note":"Signaler si des détails de version sont lisibles ou généralistes."},{"id":36,"group":"Navigateur et système","mode":"Page","priority":"Prioritaire","name":"Marques et plateforme Client Hints","note":"Vérifier la disponibilité puis la réponse effective. L’absence est courante sur certains moteurs."},{"id":37,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Architecture et modèle","note":"Rapporter les catégories disponibles sur demande explicite, sans enregistrer le nom du terminal."},{"id":38,"group":"Navigateur et système","mode":"Page","priority":"Prioritaire","name":"Processeurs logiques","note":"Afficher le nombre déclaré et avertir qu’il peut être plafonné."},{"id":39,"group":"Navigateur et système","mode":"Page","priority":"Prioritaire","name":"Mémoire déclarée","note":"Afficher la classe de mémoire estimée si exposée. Ne pas la présenter comme une mesure de RAM."},{"id":40,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Lecteur PDF intégré","note":"Tester la capacité déclarée. Ne pas déduire une liste de logiciels installés."},{"id":41,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Types MIME et modules déclarés","note":"Compter les catégories, avec réserve sur les listes standardisées des navigateurs récents."},{"id":42,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Capacités HTML et CSS","note":"Indiquer les fonctions prises en charge par famille. Une fonction disponible ne prouve aucune transmission."},{"id":43,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Workers","note":"Comparer quelques catégories du contexte principal et d’un worker dédié au test."},{"id":44,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"État de connectivité","note":"Vérifier la déclaration du navigateur sans conclure qu’Internet fonctionne."},{"id":45,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Qualité de réseau annoncée","note":"Indiquer le type estimé, le débit approximatif et l’économiseur de données si exposés."},{"id":46,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Précision numérique","note":"Décrire la disponibilité de résultats numériques fins sans construire de signature matérielle."},{"id":47,"group":"Langue et heure","mode":"Page","priority":"Prioritaire","name":"Langue principale","note":"Afficher la langue fournie aux scripts."},{"id":48,"group":"Langue et heure","mode":"Page","priority":"Prioritaire","name":"Ordre des langues","note":"Relever les préférences et le nombre de variantes régionales accessibles."},{"id":49,"group":"Langue et heure","mode":"Page","priority":"Prioritaire","name":"Fuseau nommé","note":"Vérifier si une zone géographique est fournie par les fonctions de date."},{"id":50,"group":"Langue et heure","mode":"Page","priority":"Prioritaire","name":"Décalage UTC","note":"Mesurer le décalage courant. Plusieurs régions peuvent partager la même valeur."},{"id":51,"group":"Langue et heure","mode":"Page","priority":"Extension","name":"Heure d’été","note":"Comparer les décalages de deux dates fixes. Ne pas déduire une ville."},{"id":52,"group":"Langue et heure","mode":"Page","priority":"Extension","name":"Convention horaire","note":"Comparer les cycles de douze ou vingt-quatre heures déclarés par le navigateur."},{"id":53,"group":"Langue et heure","mode":"Page","priority":"Extension","name":"Calendrier et numération","note":"Distinguer les préférences de présentation de la langue du système."},{"id":54,"group":"Langue et heure","mode":"Réseau","priority":"Extension","name":"Concordance horaire et IP","note":"Une différence est compatible avec un voyage ou un réglage manuel. Ne pas déclarer une fuite."},{"id":55,"group":"Langue et heure","mode":"Réseau","priority":"Extension","name":"Concordance région et langues","note":"Une langue inattendue est un indice de configuration uniquement."},{"id":56,"group":"Écran et préférences","mode":"Page","priority":"Prioritaire","name":"Dimensions de l’écran","note":"Mesurer en pixels CSS en précisant que la résolution physique peut être différente."},{"id":57,"group":"Écran et préférences","mode":"Page","priority":"Prioritaire","name":"Espace utilisable","note":"Comparer taille totale et surface disponible pour les fenêtres."},{"id":58,"group":"Écran et préférences","mode":"Page","priority":"Prioritaire","name":"Dimensions de la fenêtre","note":"Séparer zone intérieure et cadre extérieur. Indiquer si le redimensionnement modifie la mesure."},{"id":59,"group":"Écran et préférences","mode":"Page","priority":"Prioritaire","name":"Densité de pixels","note":"Afficher le rapport déclaré. Le zoom peut l’affecter."},{"id":60,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Profondeur de couleur","note":"Comparer profondeur déclarée et profondeur de pixel."},{"id":61,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Orientation","note":"Afficher catégorie et angle lorsque disponibles, sans capteur physique."},{"id":62,"group":"Écran et préférences","mode":"Permission","priority":"Extension","name":"Plusieurs écrans","note":"Tester uniquement l’accès au signal de présence si disponible. Ne demander aucune permission de gestion des fenêtres."},{"id":63,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Points de contact","note":"Relever le maximum déclaré. Ne pas assimiler écran tactile et téléphone."},{"id":64,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Pointeur et survol","note":"Vérifier les modes de pointage exposés à CSS."},{"id":65,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Gamme de couleurs","note":"Tester les catégories CSS de couleurs et de plage dynamique."},{"id":66,"group":"Écran et préférences","mode":"Page","priority":"Prioritaire","name":"Thème clair ou sombre","note":"Montrer ce qu’une feuille de style apprend des préférences."},{"id":67,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Animations réduites","note":"Rapporter si ce réglage est détectable. Ne pas inférer un état de santé."},{"id":68,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Contraste et couleurs forcées","note":"Distinguer préférences CSS lisibles et options non prises en charge."},{"id":69,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Transparence et économie de données","note":"Identifier les réglages accessibles sans les associer à une personne."},{"id":70,"group":"Écran et préférences","mode":"Origine","priority":"Extension","name":"CSS sans JavaScript","note":"Comparer sur une page témoin sans script les ressources CSS demandées au serveur local. Aucun suivi extérieur."},{"id":71,"group":"Graphisme et texte","mode":"Page","priority":"Prioritaire","name":"Accès Canvas 2D","note":"Séparer possibilité de dessiner et possibilité de relire le résultat."},{"id":72,"group":"Graphisme et texte","mode":"Page","priority":"Prioritaire","name":"Lecture des pixels Canvas","note":"Comparer une couleur synthétique attendue à la couleur lue, sans conserver d’image."},{"id":73,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Export d’un Canvas","note":"Distinguer export possible, refus, résultat vide ou modifié. Ne pas enregistrer l’image."},{"id":74,"group":"Graphisme et texte","mode":"Comparaison","priority":"Prioritaire","name":"Stabilité du rendu Canvas","note":"Comparer localement deux lectures puis deux sessions. Ne restituer que la relation observée."},{"id":75,"group":"Graphisme et texte","mode":"Page","priority":"Prioritaire","name":"WebGL et WebGL 2","note":"Vérifier séparément la création des contextes et les erreurs éventuelles."},{"id":76,"group":"Graphisme et texte","mode":"Page","priority":"Prioritaire","name":"Informations sur le rendu graphique","note":"Vérifier si le moteur livre des noms détaillés ou génériques. Masquer les chaînes par défaut."},{"id":77,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Extensions graphiques","note":"Comparer le nombre et les groupes de capacités disponibles sans publier de liste unique."},{"id":78,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Limites et précision WebGL","note":"Résumer les tailles et précisions annoncées. Distinguer rendu logiciel et matériel lorsque prouvé."},{"id":79,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Adaptateur WebGPU","note":"Séparer API absente, adaptateur non obtenu et adaptateur accessible."},{"id":80,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Capacités WebGPU","note":"Indiquer les catégories de limites et fonctions exposées sans publier de numéro de périphérique."},{"id":81,"group":"Graphisme et texte","mode":"Page","priority":"Prioritaire","name":"Mesures de polices","note":"Tester des familles génériques et des polices de démonstration. Ne pas constituer un inventaire de polices privées."},{"id":82,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Glyphes Unicode","note":"Sur un texte fixe, signaler si des différences de rendu sont mesurables."},{"id":83,"group":"Graphisme et texte","mode":"Page","priority":"Prioritaire","name":"Rectangles de texte","note":"Vérifier si la géométrie des éléments est accessible avec des fractions de pixel."},{"id":84,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Mesure typographique Canvas","note":"Tester la précision des dimensions d’un mot neutre sans enregistrer ses métriques absolues."},{"id":85,"group":"Graphisme et texte","mode":"Comparaison","priority":"Prioritaire","name":"Stabilité du rendu du texte","note":"Distinguer variation du zoom, de la fenêtre ou de la police de la variabilité propre au navigateur."},{"id":86,"group":"Audio, vidéo et permissions","mode":"Page","priority":"Prioritaire","name":"Traitement audio","note":"Vérifier si un traitement local est possible avec un signal synthétique, sans micro ni lecture sonore."},{"id":87,"group":"Audio, vidéo et permissions","mode":"Page","priority":"Extension","name":"Paramètres audio","note":"Afficher la fréquence d’échantillonnage et les limites de canaux déclarées, si accessibles."},{"id":88,"group":"Audio, vidéo et permissions","mode":"Comparaison","priority":"Extension","name":"Stabilité du calcul audio","note":"Comparer deux résultats en mémoire et jeter immédiatement les échantillons."},{"id":89,"group":"Audio, vidéo et permissions","mode":"Page","priority":"Extension","name":"Formats audio","note":"Vérifier les familles de codecs déclarées sans récupérer de fichier distant."},{"id":90,"group":"Audio, vidéo et permissions","mode":"Page","priority":"Extension","name":"Formats vidéo","note":"Vérifier les capacités déclarées pour des formats courants sans décoder de média personnel."},{"id":91,"group":"Audio, vidéo et permissions","mode":"Page","priority":"Extension","name":"Synthèse vocale","note":"Vérifier si le nombre de voix est accessible sans conserver les noms ni prononcer de texte."},{"id":92,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Prioritaire","name":"Périphériques multimédias","note":"Indiquer les catégories visibles sans autorisation et si des libellés sont fournis, jamais les noms ou identifiants."},{"id":93,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Prioritaire","name":"Microphone","note":"Distinguer API, état de permission et ouverture effective. Aucun enregistrement."},{"id":94,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Prioritaire","name":"Caméra","note":"Distinguer accès potentiellement autorisé et capture effective. Ne pas activer la caméra."},{"id":95,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Prioritaire","name":"Position précise","note":"Lire l’état de permission si disponible. Ne demander aucune coordonnée."},{"id":96,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Prioritaire","name":"Notifications","note":"Distinguer demande possible, refus et autorisation. Ne créer aucune notification."},{"id":97,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Batterie","note":"Vérifier si la fonction existe sans lire le niveau ni les habitudes de charge."},{"id":98,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Bluetooth","note":"Rapporter uniquement la présence de l’API sans déclencher de recherche ou d’appairage."},{"id":99,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Capteurs de mouvement","note":"Vérifier la disponibilité déclarée sans demander de mesure de mouvement."},{"id":100,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Presse-papiers","note":"Afficher uniquement le statut de permission si consultable. Ne jamais en lire le contenu."},{"id":101,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Capture d’écran","note":"Signaler que la fonction est accessible ou absente sans ouvrir le sélecteur."},{"id":102,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Périphériques USB et série","note":"Détecter la présence des interfaces sans énumérer les appareils."},{"id":103,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Politique du document","note":"Déterminer si la page ou son cadre impose une restriction expliquant un refus."},{"id":104,"group":"Stockage et confidentialité","mode":"Page","priority":"Prioritaire","name":"Cookies annoncés","note":"Lire l’état déclaré. Le résultat ne prédit pas tous les contextes de navigation."},{"id":105,"group":"Stockage et confidentialité","mode":"Origine","priority":"Prioritaire","name":"Cookie de test","note":"Vérifier aller et retour d’un témoin aléatoire sur la seule origine du scanner, puis le supprimer."},{"id":106,"group":"Stockage et confidentialité","mode":"Origine","priority":"Prioritaire","name":"Stockage local","note":"Écrire et relire une clé de test isolée puis l’effacer. Ne pas énumérer les autres clés."},{"id":107,"group":"Stockage et confidentialité","mode":"Origine","priority":"Prioritaire","name":"Stockage de session","note":"Comparer rechargement et nouvel onglet indépendant sur la même origine."},{"id":108,"group":"Stockage et confidentialité","mode":"Origine","priority":"Extension","name":"IndexedDB","note":"Vérifier lecture, écriture et suppression d’une base temporaire dédiée."},{"id":109,"group":"Stockage et confidentialité","mode":"Origine","priority":"Extension","name":"Cache applicatif","note":"Tester une entrée temporaire en Cache Storage et confirmer sa suppression."},{"id":110,"group":"Stockage et confidentialité","mode":"Origine","priority":"Extension","name":"Service worker","note":"Vérifier le cycle d’un worker du test dans une portée réservée et contrôler son retrait."},{"id":111,"group":"Stockage et confidentialité","mode":"Origine","priority":"Extension","name":"Estimation de quota","note":"Afficher une tranche grossière si disponible. Ne jamais déduire le mode privé de ce seul signal."},{"id":112,"group":"Stockage et confidentialité","mode":"Origine","priority":"Extension","name":"Partitionnement du stockage","note":"Comparer des origines contrôlées dans deux contextes de site distincts. Inconclusif si les sites sont équivalents."},{"id":113,"group":"Stockage et confidentialité","mode":"Comparaison","priority":"Prioritaire","name":"Persistance entre sessions","note":"En mode volontaire, vérifier la disparition d’un seul témoin à durée limitée. Aucun identifiant recréé."},{"id":114,"group":"Stockage et confidentialité","mode":"Page","priority":"Prioritaire","name":"Global Privacy Control","note":"Lire la déclaration JavaScript. Le respect du signal dépend du site destinataire."},{"id":115,"group":"Stockage et confidentialité","mode":"Page","priority":"Extension","name":"Do Not Track","note":"Indiquer le statut disponible et sa portée déclarative."},{"id":116,"group":"Stockage et confidentialité","mode":"Origine","priority":"Extension","name":"Filtrage de contenu","note":"Mesurer uniquement le chargement de ressources témoins du scanner sans identifier une extension."},{"id":117,"group":"Stockage et confidentialité","mode":"Page","priority":"Prioritaire","name":"Présence de sendBeacon","note":"Distinguer fonction visible et envoi réel."},{"id":118,"group":"Stockage et confidentialité","mode":"Origine","priority":"Prioritaire","name":"Livraison d’une balise","note":"Comparer un envoi synthétique avec un témoin positif sur le serveur de test. Vérifier la réception."},{"id":119,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Reproductibilité","note":"Répéter la même mesure sans changer de profil pour quantifier le bruit."},{"id":120,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Comparabilité des sessions","note":"Signaler les écarts de moteur, version, zoom, fenêtre et protocole pouvant invalider un écart."},{"id":121,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Persistance des signaux","note":"Distinguer valeur encore lisible, identique, modifiée, inaccessible ou indéterminée."},{"id":122,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Couverture des tests","note":"Compter séparément résultats interprétables, refus, erreurs, délais et tests non applicables."},{"id":123,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Vérification du témoin","note":"Ne jamais conclure à un blocage si la mesure de référence échoue."},{"id":124,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Sortie attendue","note":"Distinguer sortie attendue confirmée, contradiction documentée et absence de référence."},{"id":125,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Absence de tiers","note":"Vérifier qu’aucune ressource ni télémétrie externe n’est chargée en mode local."},{"id":126,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Export réduit","note":"Vérifier la suppression des adresses, noms, chemins, valeurs brutes et données persistantes dans le rapport partageable."},{"id":127,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Nettoyage","note":"Vérifier la suppression des témoins au terme du test, y compris après interruption."}], backend=false;
@@ -806,7 +821,7 @@ window.scanMedia = async function (put) {
       if (err && err.code === 'TIMEOUT') {
         return { state: null, unsupported: false, timedOut: true };
       }
-      return { state: null, unsupported: true, timedOut: false };
+      return { state: null, unsupported: err?.name==='TypeError', timedOut: false, invalidName: err?.name==='TypeError' };
     }
   }
 
@@ -1418,7 +1433,12 @@ window.scanMedia = async function (put) {
       else if (q.state === 'denied') safePut(100, 'Lecture refusée', 'blocked');
       else if (q.state === 'granted') safePut(100, 'Lecture autorisée (non lue)', 'visible');
       else if (q.state === 'prompt') safePut(100, 'Demande requise (non lue)', 'info');
-      else safePut(100, 'API présente, statut non consultable', 'unknown');
+      else if(q.invalidName){
+        const write=await queryPerm('clipboard-write')
+        if(write.invalidName)
+          safePut(100,'API disponible · statuts clipboard-read et clipboard-write non pris en charge. Accès inconnu, contenu non lu.','absent')
+        else safePut(100,'Statut de lecture indisponible · autorisation inconnue','unknown')
+      }else safePut(100, 'API présente, statut non consultable', 'unknown');
     }
   } catch (_) {
     safePut(100, 'Indéterminé', 'unknown');
@@ -1712,6 +1732,17 @@ if(secondSite&&!localMode){
   $('extended').querySelector('small').append(' Le site témoin '+secondSite+' recevra également une requête.')
 }
 $('ipField').hidden=localMode
+$('internet').hidden=!backend
+$('live').checked=false
+$('live').onchange=()=>{
+  const active=$('live').checked
+  $('liveOptions').hidden=!active
+  if(active&&!$('full').checked)$('full').click()
+  $('ipField').hidden=localMode&&!active
+  if($('ipField').hidden)$('ip').value=''
+  $('intro').textContent=active?'Mesurez les sorties de ce navigateur. Les adresses sont masquées à l’écran et exclues de l’export. Les vérifications locales sont présélectionnées. Faites deux passages pour comparer les résultats.':initialIntro
+}
+
 $('full').onchange=()=>{
   for(const name of ['ice','partition','persist'])$(name).checked=$('full').checked
 }
@@ -1721,6 +1752,7 @@ for(const name of ['ice','partition','persist'])$(name).onchange=()=>{
 if(localMode)$('mode').textContent='Diagnostic local'
 if(localMode)$('intro').textContent='Analysez votre navigateur et testez les connexions de cette machine sans accès Internet. Les options permettent de vérifier WebRTC et le stockage entre deux sites locaux.'
 else if(backend)$('intro').textContent='Comparez les données accessibles à une page et les en-têtes reçus par ce serveur. Les essais incluent une balise vide vers ce serveur. Les mesures du navigateur restent dans cet onglet.'
+const initialIntro=$('intro').textContent
 $('about').onclick=()=>$('help').showModal()
 const groups=[...new Set(catalogue.map(x=>x.group))]
 const fold=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
@@ -1753,15 +1785,15 @@ function render(){
       const d=el('details','','item'),s=el('summary'),v=current?.[x.id]
       d.id='c'+x.id
       d.open=expanded.includes(d.id)
-      const sensitive=v&&x.id<=2&&v.state==='visible'
+      const sensitive=v&&[1,2,4,10].includes(x.id)&&v.state==='visible'
       s.append(el('span',x.name),el('span',sensitive&&!showIP?'Adresse masquée':v?.value??x.mode,'value'),el('em',v?.proof?'Labo seul':v?labels[v.state]:x.priority,v?.proof?'labOnly':v?.state))
       d.append(s)
       if(v?.proof)d.append(el('p','Laboratoire uniquement · '+v.proof,'proofNote'))
       if(changed.has(x.id))d.append(el('p','Changement · '+labels[base[x.id].state]+' → '+labels[v.state]+(base[x.id].state===v.state?' (valeur différente)':'')))
-      if(changed.has(x.id)&&x.id>2&&base[x.id].value!==undefined)
+      if(changed.has(x.id)&&![1,2,4,10].includes(x.id)&&base[x.id].value!==undefined)
         d.append(el('p','Première analyse · '+base[x.id].value))
       if(sensitive){
-        const toggle=el('button',showIP?'Masquer mon IP':'Afficher mon IP')
+        const toggle=el('button',showIP?'Masquer les adresses':'Afficher les adresses')
         toggle.onclick=()=>{showIP=!showIP;render()}
         d.append(toggle)
       }
@@ -1809,13 +1841,15 @@ function summary(){
   if(current[113].state==='skip'&&current[113].value.startsWith('Témoin posé'))
     explain(113,'Témoin prêt · relancez sous 15 minutes pour vérifier sa persistance')
   if(current[112].state==='unknown')explain(112,'Comparaison des sites locaux à vérifier')
+  if(current[10].state==='visible'&&current[10].value.includes('différente'))explain(10,'Sorties WebRTC et HTTPS différentes')
+  if(current[6].state==='visible')explain(6,'Résolveur différent de celui attendu')
   if(current[124].state!=='skip')explain(124,current[124].value)
   else if($('ip').value.trim())explain(124,'Adresse attendue non vérifiée')
   for(const id of [93,94,95]){
     if(current[id].state==='visible')explain(id,catalogue[id-1].name+' · permission déjà accordée')
   }
   if(current[127].state==='unknown')explain(127,'Nettoyage à vérifier')
-  if(current[125].state==='visible')explain(125,'Ressource tierce observée')
+  if(current[125].state==='visible')explain(125,$('live').checked?'Consulter les accès Internet':'Ressource tierce observée')
   if(backend&&current[15].state==='unknown')explain(15,'Sonde HTTP indisponible')
   if(current[15].state==='visible'&&navigator.userAgent!==current[15].value)
     explain(15,'Agent HTTP différent de celui lu dans la page')
@@ -1860,6 +1894,14 @@ async function repeatBrowser(put){
 }
 async function scan(){
   if($('run').disabled)return
+  const live=backend&&$('live').checked
+  const dns=live&&$('dnsLive').checked,stun=live&&$('stunLive').checked
+  const resolver=$('dnsRef').value.trim()
+  if(dns&&resolver&&!normalizedIP(resolver)){
+    $('status').textContent='Adresse de résolveur invalide.'
+    return
+  }
+  const started=performance.now()
   const expected=$('ip').value.trim()
   if(expected&&!(/^[0-9a-f:.]+$/i.test(expected)&&(expected.includes(':')||(/^\d{1,3}(\.\d{1,3}){3}$/.test(expected)&&expected.split('.').every(x=>Number(x)<=255&&String(Number(x))===x))))){
     $('status').textContent='Vérifiez le format de l’adresse IP.'
@@ -1875,7 +1917,7 @@ async function scan(){
   $('lab').hidden=true
   $('status').textContent='Analyse en cours…'
   $('ice').disabled=$('persist').disabled=true
-  for(const id of ['run','reset','import','ip','partition','full'])$(id).disabled=true
+  for(const id of ['run','reset','import','ip','partition','full','live','dnsLive','stunLive','dnsRef'])$(id).disabled=true
   try{
     const results={}
     const evidence={}
@@ -1884,16 +1926,27 @@ async function scan(){
     const put=(id,value,state)=>{if(!done&&valid(state))results[id]={value:String(value),state,unconfirmed:value==='Erreur ou délai dépassé'}}
     let timer
     const tasks=[repeatBrowser,scanMedia,scanStorage,scanNetwork,scanOptions,localChannel,...(backend?[scanProbes,scanPartition]:[])].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
-    if(extended)tasks.push(checkControls(evidence))
-    await Promise.race([Promise.allSettled(tasks),new Promise(resolve=>{timer=setTimeout(resolve,9000)})])
+    if(extended&&!live)tasks.push(checkControls(evidence))
+    const remote={}
+    const record=(id,value,state)=>{remote[id]={value,state}}
+    if(live)tasks.push(scanInternet(record,normalizedIP(expected),stun))
+    if(dns)tasks.push(scanDNS(record,normalizedIP(resolver)))
+    await Promise.race([Promise.allSettled(tasks),new Promise(resolve=>{timer=setTimeout(resolve,live?20000:9000)})])
     clearTimeout(timer)
+    if(live){
+      for(const id of [1,2,3,12,13,14,54,55,124,...(dns?[4,5,6]:[]),...(stun?[10,11]:[])]){
+        const r=remote[id]
+        if(r)put(id,r.value,r.state)
+        else put(id,'Observation distante non reçue dans le délai','unknown')
+      }
+    }
     for(const {id} of catalogue)if(!results[id]){
       if((backend&&[15,16,17,18,19,20,21,23,24,25,70,116,118].includes(id))||id===7||(id>=33&&id<=103&&![54,55,70].includes(id))||(id>=104&&id<=117&&![112,113,116].includes(id))||[119,121,123,127].includes(id))
         put(id,'Erreur ou délai dépassé','unknown')
       else put(id,skipped(id),'skip')
     }
     const localWitness=secondSite?secondSite+'/partition':''
-    const external=performance.getEntriesByType('resource').filter(e=>/^https?:/.test(e.name)&&new URL(e.name).origin!==location.origin&&e.name.split('#')[0]!==localWitness)
+    const external=performance.getEntriesByType('resource').filter(e=>e.startTime>=started&&/^https?:/.test(e.name)&&new URL(e.name).origin!==location.origin&&e.name.split('#')[0]!==localWitness)
     put(125,external.length+' ressource(s) tierce(s) hors témoin de stockage dans Resource Timing',external.length?'visible':'info')
     const report=reduced(results)
     const clean=report.states.length===127&&report.states.every(valid)&&Object.keys(report).join(',')==='version,states'
@@ -1921,20 +1974,22 @@ async function scan(){
     put(122,'Calcul en cours','info')
     put(122,(127-countState('skip')-countState('unknown'))+' interprétables · '+countState('unknown')+' incertains · '+countState('skip')+' non exécutés','info')
     done=true
-    if(extended)showProof(results,evidence)
+    if(extended&&!live)showProof(results,evidence)
     current=results
     showIP=false
     $('search').value=$('filter').value=''
     summary()
     render()
-    $('status').textContent=extended?$('proofTitle').textContent+' · voir la répartition ci-dessous':'Sur 127 contrôles · '+results[122].value
+    $('status').textContent='Sur 127 contrôles · '+results[122].value
+    if(live&&!base)$('status').textContent+=' · Relancez pour vérifier le témoin et comparer les deux passages.'
+    if(live)$('run').textContent=base?'Relancer les mesures ↗':'Mesurer une seconde fois ↗'
     $('run').textContent='Relancer l’analyse ↗'
   }catch{
     $('status').textContent='Analyse interrompue. Aucun résultat de protection ne peut être déduit.'
   }finally{
-    $('full').checked=false
+    $('full').checked=['ice','partition','persist'].every(id=>$(id).checked)
     $('ice').disabled=$('persist').disabled=false
-    for(const id of ['run','reset','import','ip','partition','full'])$(id).disabled=false
+    for(const id of ['run','reset','import','ip','partition','full','live','dnsLive','stunLive','dnsRef'])$(id).disabled=false
   }
 }
 $('run').onclick=scan
@@ -1948,6 +2003,10 @@ $('reset').onclick=()=>{
   $('findings').replaceChildren()
   $('reasons').replaceChildren()
   $('full').checked=$('ice').checked=$('persist').checked=$('partition').checked=false
+  $('live').checked=false
+  $('live').onchange()
+  $('dnsRef').value=''
+  $('dnsLive').checked=$('stunLive').checked=true
   $('labResults').replaceChildren()
   $('trace').replaceChildren()
   $('proof').hidden=true
