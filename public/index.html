@@ -18,15 +18,23 @@
 <p id="intro">Examinez les informations accessibles à une page web, puis comparez deux configurations. Les résultats restent dans cet onglet.</p>
 <button id="run">Lancer l’analyse <b>↗</b></button>
 <button id="import">Importer une référence</button><input id="file" type="file" accept=".json" hidden>
+<div id="extended" hidden><label><input id="full" type="checkbox"> Analyse locale approfondie</label>
+<small>Active WebRTC sur le réseau local, une fenêtre de comparaison et un cookie témoin de 15 minutes. Relancez ensuite pour vérifier le témoin.</small></div>
 <details id="route"><summary>Options de diagnostic</summary>
-<label><input type="checkbox" id="ice"> Tester WebRTC localement, sans serveur STUN. Peut provoquer du trafic sur le réseau local.</label>
+<label><input type="checkbox" id="ice"> Tester WebRTC et UDP entre deux pairs de cet onglet, sans serveur STUN. Peut provoquer du trafic sur le réseau local.</label>
 <div id="online" hidden>
+<label id="partitionOption" hidden><input type="checkbox" id="partition"> Comparer le stockage entre deux sites locaux. Ouvre une fenêtre témoin temporaire.</label>
 <label><input type="checkbox" id="persist"> Déposer un témoin fixe de 15 minutes pour une seconde visite.</label>
-<input id="ip" placeholder="IPv4 ou IPv6" aria-label="Adresse attendue" autocomplete="off"> Comparaison locale</div></details>
+<span id="ipField"><input id="ip" placeholder="IPv4 ou IPv6" aria-label="Adresse attendue" autocomplete="off"> Comparaison locale</span></div></details>
 <div id="status" role="status"></div>
 </section>
 <noscript>Activez JavaScript pour lancer une analyse.</noscript>
 <section id="balance" hidden>
+<section id="lab" hidden>
+<h2>Sur cette machine</h2>
+<p>Échanges entre deux points locaux de Dektès, sans accès Internet. Ces tests complémentaires ne valident ni la sortie publique ni le DNS du navigateur.</p>
+<div id="labResults"></div>
+</section>
 <div id="findings"></div>
 <details id="limits"><summary id="limitTitle"></summary><div id="reasons"></div></details>
 <div id="counts"></div>

@@ -13,7 +13,18 @@ for(let i=0;i<32;i++){
 }
 $('mode').textContent=backend?'Sonde serveur':'Analyse locale'
 $('online').hidden=!backend
-if(backend)$('intro').textContent='Comparez les données accessibles à une page et les en-têtes reçus par ce serveur. Les essais incluent une balise vide vers ce serveur. Les mesures du navigateur restent dans cet onglet.'
+const localMode=backend&&['http:','https:'].includes(location.protocol)&&['127.0.0.1','localhost'].includes(location.hostname)
+$('partitionOption').hidden=$('extended').hidden=!localMode
+$('ipField').hidden=localMode
+$('full').onchange=()=>{
+  for(const name of ['ice','partition','persist'])$(name).checked=$('full').checked
+}
+for(const name of ['ice','partition','persist'])$(name).onchange=()=>{
+  $('full').checked=['ice','partition','persist'].every(id=>$(id).checked)
+}
+if(localMode)$('mode').textContent='Diagnostic local'
+if(localMode)$('intro').textContent='Analysez votre navigateur et testez les connexions de cette machine sans accès Internet. Les options permettent de vérifier WebRTC et le stockage entre deux sites locaux.'
+else if(backend)$('intro').textContent='Comparez les données accessibles à une page et les en-têtes reçus par ce serveur. Les essais incluent une balise vide vers ce serveur. Les mesures du navigateur restent dans cet onglet.'
 $('about').onclick=()=>$('help').showModal()
 const groups=[...new Set(catalogue.map(x=>x.group))]
 const fold=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
@@ -98,6 +109,9 @@ function summary(){
     }
     findings.append(link)
   }
+  if(current[113].state==='skip'&&current[113].value.startsWith('Témoin posé'))
+    explain(113,'Témoin prêt · relancez sous 15 minutes pour vérifier sa persistance')
+  if(current[112].state==='unknown')explain(112,'Comparaison des sites locaux à vérifier')
   if(current[124].state!=='skip')explain(124,current[124].value)
   else if($('ip').value.trim())explain(124,'Adresse attendue non vérifiée')
   for(const id of [93,94,95]){
@@ -160,15 +174,16 @@ async function scan(){
       return
     }
   }
+  $('lab').hidden=true
   $('status').textContent='Analyse en cours…'
   $('ice').disabled=$('persist').disabled=true
-  for(const id of ['run','reset','import','ip'])$(id).disabled=true
+  for(const id of ['run','reset','import','ip','partition','full'])$(id).disabled=true
   try{
     const results={}
     let done=false
     const put=(id,value,state)=>{if(!done&&valid(state))results[id]={value:String(value),state}}
     let timer
-    const tasks=[repeatBrowser,scanMedia,scanStorage,scanNetwork,scanOptions,...(backend?[scanProbes]:[])].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
+    const tasks=[repeatBrowser,scanMedia,scanStorage,scanNetwork,scanOptions,localChannel,...(backend?[scanProbes,scanPartition]:[])].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
     await Promise.race([Promise.allSettled(tasks),new Promise(resolve=>{timer=setTimeout(resolve,9000)})])
     clearTimeout(timer)
     for(const {id} of catalogue)if(!results[id]){
@@ -176,7 +191,8 @@ async function scan(){
         put(id,'Erreur ou délai dépassé','unknown')
       else put(id,skipped(id),'skip')
     }
-    const external=performance.getEntriesByType('resource').filter(e=>/^https?:/.test(e.name)&&new URL(e.name).origin!==location.origin)
+    const localWitness=localMode?location.protocol+'//'+(location.hostname==='localhost'?'127.0.0.1':'localhost')+':'+location.port+'/partition':''
+    const external=performance.getEntriesByType('resource').filter(e=>/^https?:/.test(e.name)&&new URL(e.name).origin!==location.origin&&e.name.split('#')[0]!==localWitness)
     put(125,external.length+' ressource(s) tierce(s) dans Resource Timing',external.length?'visible':'info')
     const report=reduced(results)
     const clean=report.states.length===127&&report.states.every(valid)&&Object.keys(report).join(',')==='version,states'
@@ -214,8 +230,9 @@ async function scan(){
   }catch{
     $('status').textContent='Analyse interrompue. Aucun résultat de protection ne peut être déduit.'
   }finally{
+    $('full').checked=false
     $('ice').disabled=$('persist').disabled=false
-    for(const id of ['run','reset','import','ip'])$(id).disabled=false
+    for(const id of ['run','reset','import','ip','partition','full'])$(id).disabled=false
   }
 }
 $('run').onclick=scan
@@ -228,7 +245,8 @@ $('reset').onclick=()=>{
   $('counts').replaceChildren()
   $('findings').replaceChildren()
   $('reasons').replaceChildren()
-  $('ice').checked=$('persist').checked=false
+  $('full').checked=$('ice').checked=$('persist').checked=$('partition').checked=false
+  $('labResults').replaceChildren()
   if(backend)clearWitness()
   $('delta').textContent=''
   $('filter').length=2

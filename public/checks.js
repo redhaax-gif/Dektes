@@ -2,14 +2,15 @@ const labels={visible:'Exposé',blocked:'Refusé',absent:'Absent',info:'Constat'
 function skipped(id){
   if([4,5,6].includes(id))return 'DNS · une zone de test faisant autorité est nécessaire. Le navigateur ne voit pas le résolveur final.'
   if([8,9].includes(id))return 'WebRTC · activer le test ICE local dans les options avant l’analyse.'
-  if([10,11].includes(id))return 'UDP · nécessite un serveur STUN de confiance et une route autorisée.'
+  if(id===11)return 'UDP · activer WebRTC pour vérifier un trajet entre deux pairs locaux. Une mesure Internet exige une sonde distante.'
+  if(id===10)return 'UDP · nécessite un serveur STUN de confiance et une route autorisée.'
   if([12,13,14,54,55].includes(id))return 'Réseau · aucune règle locale datée ne correspond à cette adresse.'
   if(id===3)return 'Double pile · il faut deux destinations distinctes IPv4 et IPv6.'
   if(id<=2)return backend?'IP · seule la famille observée par un frontal distant est mesurable.':'IP · le fichier autonome ne contacte aucun serveur.'
   if(id===31)return 'Transport · les paramètres TCP du client ne sont pas transmis par le frontal.'
-  if([26,27].includes(id))return 'TLS · ouvrir via le frontal HTTPS configuré pour Dektès.'
+  if([26,27].includes(id))return 'TLS · utiliser HTTPS natif ou un frontal HTTPS. Le test TLS de boucle locale reste distinct.'
   if(id<=32||[70,105,116,118].includes(id))return backend?'Serveur · observation indisponible sur cette connexion.':'Serveur · lancer node server.mjs puis ouvrir http://127.0.0.1:8787.'
-  if(id===112)return 'Partitionnement · deux sites témoins distincts sont nécessaires.'
+  if(id===112)return localMode?'Partitionnement · cocher la comparaison des sites locaux dans les options.':'Partitionnement · utiliser le serveur local pour comparer localhost et 127.0.0.1.'
   if(id===113)return 'Persistance · activer le témoin volontaire sur le serveur et revenir dans une nouvelle session.'
   if(id===124)return 'Référence IP · saisir une adresse attendue sur un serveur distant.'
   return 'Comparaison · relancer dans cet onglet pour obtenir une seconde mesure.'
@@ -69,7 +70,8 @@ async function scanNetwork(put,expected){
     put(29,protocol.startsWith('HTTP/2')?'HTTP/2 utilisé, paramètres non mesurés':'HTTP/2 non observé sur cette requête','info')
     put(30,protocol.startsWith('HTTP/3')?'HTTP/3 utilisé':'HTTP/3 non observé sur cette requête','info')
   }
-  await scanHints(put)
+  if(data.tcp)put(31,'Connexion TCP directe au serveur Dektès · paramètres des paquets non mesurés','info')
+  await Promise.all([scanHints(put),data.localLab&&localMode?localTests():null])
 }
 const requestDone=req=>new Promise((resolve,reject)=>{
   req.onsuccess=()=>resolve(req.result)
@@ -172,4 +174,48 @@ async function scanOptions(put){
   }catch(e){
     for(const id of [8,9])put(id,'Collecte locale impossible',e.name==='NotAllowedError'?'blocked':'unknown')
   }finally{clearTimeout(timer);pc?.close()}
+}
+
+// No STUN server or third-party signalling. Only exchange descriptions in this tab.
+async function localChannel(put){
+  if(!$('ice').checked)return
+  let left,right,timer
+  if(typeof RTCPeerConnection!=='function')return put(11,'WebRTC absent · UDP Internet inconnu','absent')
+  try{
+    left=new RTCPeerConnection({iceServers:[]})
+    right=new RTCPeerConnection({iceServers:[]})
+    const channel=left.createDataChannel('local')
+    const delivered=new Promise(resolve=>{
+      timer=setTimeout(()=>resolve(false),3900)
+      right.ondatachannel=e=>{
+        e.channel.onmessage=message=>resolve(message.data==='dektes')
+      }
+      channel.onopen=()=>channel.send('dektes')
+    })
+    const pending=[[],[]]
+    function relay(source,dest,queue){
+      source.onicecandidate=({candidate})=>{
+        if(!candidate)return
+        if(dest.remoteDescription)dest.addIceCandidate(candidate).catch(()=>{})
+        else queue.push(candidate)
+      }
+    }
+    relay(left,right,pending[0])
+    relay(right,left,pending[1])
+    await left.setLocalDescription(await left.createOffer())
+    await right.setRemoteDescription(left.localDescription)
+    for(const c of pending[0])await right.addIceCandidate(c)
+    await right.setLocalDescription(await right.createAnswer())
+    await left.setRemoteDescription(right.localDescription)
+    for(const c of pending[1])await left.addIceCandidate(c)
+    if(!await delivered)return put(11,'Pas de livraison WebRTC locale confirmée · UDP Internet inconnu','unknown')
+    const stats=await left.getStats()
+    const rows=[...stats.values()]
+    const selected=rows.find(x=>x.type==='transport'&&x.selectedCandidatePairId)
+    const pair=selected?stats.get(selected.selectedCandidatePairId):rows.find(x=>x.type==='candidate-pair'&&x.nominated&&x.state==='succeeded')
+    const proto=pair&&stats.get(pair.localCandidateId)?.protocol
+    if(proto==='udp')put(11,'Datagramme WebRTC reçu entre deux pairs de cet onglet · UDP Internet inconnu','info')
+    else put(11,'Message local livré · transport UDP non confirmé','unknown')
+  }catch{put(11,'Test WebRTC local impossible · UDP Internet inconnu','unknown')}
+  finally{clearTimeout(timer);left?.close();right?.close()}
 }

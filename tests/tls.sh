@@ -34,3 +34,31 @@ assert.ok(result.cipher)
 assert.ok(result.protocol)
 assert.ok(!JSON.stringify(result).includes("secret"))
 console.log("HTTPS OK",result.tls,result.protocol)'
+ROOT="$root" node --input-type=module <<'JS'
+import {readFileSync} from 'node:fs'
+import {get} from 'node:https'
+import assert from 'node:assert/strict'
+import {once} from 'node:events'
+import {pathToFileURL} from 'node:url'
+const {application}=await import(pathToFileURL(process.env.ROOT+'/server.mjs'))
+const cert=readFileSync('cert.pem')
+const server=application('',[],{key:readFileSync('key.pem'),cert})
+server.listen(0,'127.0.0.1')
+await once(server,'listening')
+try{
+  const result=await new Promise((resolve,reject)=>{
+    get({host:'127.0.0.1',port:server.address().port,path:'/api/observe',servername:'localhost',ca:cert,
+      headers:{'X-Dektes':'1','X-Dektes-IP':'192.0.2.3','X-Dektes-TLS':'1.1','X-Dektes-Cipher':'TLS_FAKE'}},r=>{
+        let data=''
+        r.on('data',d=>data+=d)
+        r.on('end',()=>resolve(JSON.parse(data)))
+      }).on('error',reject)
+  })
+  assert.equal(result.address,'127.0.0.1')
+  assert.match(result.tls,/^TLSv1\.[23]$/)
+  assert.match(result.cipher,/^TLS_/)
+  assert.notEqual(result.cipher,'TLS_FAKE')
+  assert.equal(result.tcp,true)
+  console.log('HTTPS natif OK',result.tls,result.cipher)
+}finally{server.close()}
+JS

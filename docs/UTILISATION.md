@@ -8,13 +8,33 @@
 4. Entre deux profils, exporter les états du premier, importer le JSON dans le second avant de lancer le test. Le format v1 contient la version et un tableau de 127 états dans l’ordre du [catalogue](observations.txt). Deux valeurs différentes toutes deux visibles ont le même état. Le fichier reste potentiellement distinctif.
 5. Effacer le bilan pour repartir de zéro. Le fichier enregistré sur disque reste sous votre contrôle.
 
-## Trois modes
+## Modes disponibles
 
 - **Autonome** — Ouvrir `dist/index.html` ou servir ce seul fichier sur un hébergement statique. Les règles de stockage varient avec les URL fichier. Aucune sonde HTTP.
 - **Serveur local** — Depuis la racine, exécuter `node server.mjs`. Adresse par défaut <http://127.0.0.1:8787>. La variable PORT permet de changer le port. Le serveur lit les sources au démarrage. Redémarrer après modification. Le navigateur interroge uniquement la même origine et omet les cookies sur la sonde. La boucle locale ne mesure aucune IP publique.
 - **Serveur distant** — Utiliser une origine HTTPS dédiée et un frontal de confiance sur la même machine. Définir PUBLIC_ORIGIN sur l’origine exacte, par exemple `https://scan.example.org`, sans barre finale. Garder Node sur 127.0.0.1 et ne publier que le frontal. Le [Caddyfile](Caddyfile) est un exemple de test local sur 127.0.0.1 avec certificat fourni. Pour un hébergement, adapter le nom, les certificats et l’adresse d’écoute du frontal à l’infrastructure. Préserver Host et écraser systématiquement X-Dektes-IP, X-Dektes-Proto et X-Dektes-TLS avec les valeurs de la connexion entrante. Ne pas mettre de CDN devant ce frontal pour mesurer la connexion du navigateur. Désactiver les journaux d’accès et caches de cette origine. Limiter le débit et les tailles de requêtes au frontal.
 
 L’adresse observée reste masquée à l’écran jusqu’au clic. L’adresse attendue se saisit dans le bandeau avant l’analyse et reste côté navigateur. Un écart vaut pour cette requête uniquement. Un accès IPv4 ne teste pas le trajet IPv6.
+
+## Firefox sous Linux sans frontal
+
+Exécuter `node local-firefox.mjs` avec Firefox, OpenSSL, Node.js 22 et certutil du paquet libnss3-tools. Les variables FIREFOX et CERTUTIL permettent de désigner les exécutables. Ce lanceur utilise un port temporaire, ouvre Firefox sur une adresse HTTPS de boucle locale et crée un profil neuf. La confiance du certificat ne concerne que ce profil. La clé de signature est supprimée avant le démarrage du navigateur. La fermeture de ce Firefox entraîne la suppression du profil. Ne pas utiliser cette fenêtre pour conserver des données ou des téléchargements.
+
+La mesure décrit le **profil temporaire**. Pour examiner ses extensions et ses préférences habituelles, choisir le serveur simple depuis le profil voulu. Le lanceur ne filtre pas les communications propres à Firefox. Les tests isolés, eux, utilisent bubblewrap sans accès Internet.
+
+## Diagnostic local approfondi
+
+Lancer `node server.mjs`, puis ouvrir <http://127.0.0.1:8787>. Si le port est déjà utilisé, définir PORT sur un port libre. Le logiciel démarre sans frontal, sans élévation de privilèges et sans service public. Choisir **Analyse locale approfondie** puis lancer le diagnostic. Ce choix active volontairement les tests suivants.
+
+- Deux pairs WebRTC du même onglet tentent de transmettre un message. La livraison et le protocole de la paire sélectionnée sont vérifiés séparément. Le navigateur peut émettre du trafic sur le réseau local.
+- Une fenêtre temporaire et un cadre intégré comparent la visibilité d’un témoin de stockage sous les deux noms de la machine. Le blocage des fenêtres ou le refus du stockage rend le résultat incertain.
+- Un cookie fixe de 15 minutes sert de témoin à la seconde visite. Relancer dans le même onglet permet aussi de comparer les valeurs avant et après. Une relecture ne prouve pas une fermeture du navigateur.
+
+**Sur cette machine** affiche cinq expériences complémentaires du processus Node. Les deux connexions TCP visent exclusivement 127.0.0.1 et ::1. Le résolveur de test ne connaît que dektes.test et interroge un répondeur temporaire sur la boucle locale. Le test UDP vérifie le contenu et la provenance du datagramme. Le test TLS utilise OpenSSL, un certificat éphémère et un client Node qui vérifie ce certificat sans modifier le système. Les résultats sont partagés pendant 15 secondes sur cette instance. Aucune destination fournie par le visiteur n’est acceptée. Une indisponibilité locale ne démontre aucun filtrage du trafic Internet.
+
+### HTTPS sans frontal
+
+Fournir deux chemins de fichiers PEM dans les variables TLS_CERT et TLS_KEY avant de lancer `node server.mjs`. Le certificat doit être valable pour le nom utilisé et approuvé par le navigateur. Les paramètres TLS et TCP sont alors ceux de la connexion directe. Le serveur écoute uniquement sur 127.0.0.1. Le mode HTTPS natif ignore les en-têtes de substitution du frontal. Le laboratoire et le partitionnement restent disponibles en HTTPS local si le certificat couvre 127.0.0.1 et localhost et que PUBLIC_ORIGIN est absent. Ne jamais déposer une clé dans le dépôt.
 
 ## Développement
 
@@ -24,6 +44,8 @@ Node.js 22 ou supérieur. Exécuter depuis la racine.
 node build.mjs
 node --test tests/*.test.mjs
 bash tests/mint.sh
+CERTUTIL="$(command -v certutil)" bash tests/mint.sh
+bash tests/launcher.sh
 bash tests/tls.sh
 ```
 
@@ -39,9 +61,9 @@ Le premier passage répète 35 mesures du navigateur pour vérifier leur stabili
 | WebRTC local | Option volontaire. Aucun serveur ICE externe. Le navigateur peut utiliser le réseau local. Seules les catégories et la présence de masquage sont conservées dans l’onglet. |
 | Préférence de thème HTTP, CSS sans script, filtrage et balise | Serveur Node. Une page isolée sans script charge sa feuille de style. Deux ressources inertes testent le filtrage. Une balise vide est vérifiée par un accusé de réception temporaire. |
 | Persistance | Cocher le témoin volontaire, lancer une première analyse puis rouvrir dans les 15 minutes pour une seconde analyse. Le témoin fixe est supprimé à sa lecture. Le scanner ne peut pas prouver le redémarrage du navigateur. |
-| IP et transport | Frontal HTTPS de confiance. Ajouter X-Dektes-Cipher comme dans le Caddyfile. Seule la famille atteinte est observée. La boucle locale ne révèle aucune IP publique. |
+| IP et transport | HTTPS natif ou frontal HTTPS de confiance. Ajouter X-Dektes-Cipher comme dans le Caddyfile. Seule la famille atteinte est observée. La boucle locale ne révèle aucune IP publique. |
 | Réseau, zone et langue | Table locale facultative maintenue par l’hébergeur. Aucune base réelle fournie. |
-| Double pile forcée, DNS faisant autorité, STUN, UDP, caractéristiques TCP, stockage intersites | Non implémentés. Ces vérifications demandent des points de mesure indépendants. |
+| Double pile Internet forcée, DNS public faisant autorité, STUN distant, UDP Internet, paramètres fins TCP | Ces vérifications restent hors couverture. Les expériences en boucle locale ne permettent pas de les établir. |
 
 Pour le classement réseau, définir NETWORKS_FILE sur un fichier JSON local conforme à [cet exemple fictif](networks.example.json). La table est limitée à 4 096 préfixes IPv4 ou IPv6 et chargée au démarrage. La règle la plus précise l’emporte. N’utiliser que des données datées dont la redistribution est permise. Les champs descriptifs de la règle correspondante seront envoyés au navigateur. Les écarts de langue ou de zone ne démontrent aucune fuite.
 

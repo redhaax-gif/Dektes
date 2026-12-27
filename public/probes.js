@@ -55,3 +55,63 @@ async function scanHints(put){
     put(22,color?'Préférence de thème reçue sur demande':'Préférence de thème non reçue sur demande',color?'visible':'absent')
   }catch{put(22,'Seconde requête impossible','unknown')}
 }
+
+async function localTests(){
+  const output=$('labResults')
+  $('lab').hidden=false
+  output.replaceChildren()
+  try{
+    const r=await fetch('/api/lab',{credentials:'omit',cache:'no-store',redirect:'error',headers:{'X-Dektes':'1'},signal:AbortSignal.timeout(4200)})
+    if(!r.ok)throw Error()
+    const {ipv4,ipv6,dns,udp,tls}=await r.json()
+    const tests=[
+      ['TCP IPv4',ipv4==='IPv4'&&'Connexion reçue sur 127.0.0.1'],
+      ['TCP IPv6',ipv6==='IPv6'&&'Connexion reçue sur ::1'],
+      ['DNS',dns&&'Réponses A et AAAA du témoin local vérifiées'],
+      ['UDP',udp&&'Datagramme de contrôle reçu et vérifié'],
+      ['TLS',tls&&tls.protocol+' · '+tls.cipher]
+    ]
+    for(const [name,value] of tests){
+      const line=el('div')
+      line.append(el('b',name),el('span',value||'Non confirmé'+(name==='TLS'?' · OpenSSL requis':'')))
+      output.append(line)
+    }
+  }catch{output.textContent='Tests de boucle locale indisponibles.'}
+}
+function scanPartition(put){
+  if(!$('partition').checked||$('partitionOption').hidden)return
+  const other=location.protocol+'//'+(location.hostname==='localhost'?'127.0.0.1':'localhost')+':'+location.port
+  const token=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
+  const url=other+'/partition#'+token
+  return new Promise(resolve=>{
+    const popup=window.open(url,'_blank','popup,width=400,height=180')
+    if(!popup){
+      put(112,'Fenêtre témoin bloquée par le navigateur','unknown')
+      return resolve()
+    }
+    const frame=document.createElement('iframe')
+    const timer=setTimeout(()=>finish('Délai dépassé · vérifier les deux noms locaux'),4800)
+    function finish(value,state='unknown'){
+      clearTimeout(timer)
+      window.removeEventListener('message',onMessage)
+      frame.remove()
+      put(112,value,state)
+      popup.postMessage(token,other)
+      resolve()
+    }
+    function onMessage(e){
+      if(e.origin!==other||e.data?.token!==token)return
+      if(e.source===popup){
+        if(e.data.state!=='ready')return finish('Témoin de stockage inaccessible')
+        frame.hidden=true
+        frame.src=url
+        document.body.append(frame)
+      }else if(frame.contentWindow&&e.source===frame.contentWindow){
+        if(e.data.state==='split')finish('Deux espaces distincts vérifiés entre localhost et 127.0.0.1','info')
+        else if(e.data.state==='shared')finish('Même témoin lisible dans les deux contextes locaux','visible')
+        else finish('Stockage intégré inaccessible')
+      }
+    }
+    window.addEventListener('message',onMessage)
+  })
+}

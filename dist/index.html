@@ -86,6 +86,16 @@ summary small{font-size:11px;text-align:right}
 #limits{margin-bottom:14px;border-bottom:1px solid var(--rule)}
 #reasons summary{font-size:14px;padding:8px;justify-content:space-between}
 #reasons p{font-size:14px;margin:0 12px 12px;color:var(--muted)}
+#lab{border-bottom:1px solid var(--rule);padding:10px 0 20px}
+#lab p{color:var(--muted);max-width:760px;margin:6px 0 18px}
+#labResults{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:18px}
+#labResults b{display:block;color:#22695a;padding:0 0 4px}
+#labResults span{font-size:14px;overflow-wrap:anywhere}
+#extended{margin-top:20px;max-width:65%;font-size:15px}
+#extended label{font-weight:600;cursor:pointer}
+#extended small{display:block;color:#d1dfd9;margin-top:3px;line-height:1.55}
+input[type=checkbox]{accent-color:#e4ab63}
+@media(max-width:850px){#extended{max-width:100%}}
 </style>
 <body>
 <header><div class="wrap bar">
@@ -99,15 +109,23 @@ summary small{font-size:11px;text-align:right}
 <p id="intro">Examinez les informations accessibles à une page web, puis comparez deux configurations. Les résultats restent dans cet onglet.</p>
 <button id="run">Lancer l’analyse <b>↗</b></button>
 <button id="import">Importer une référence</button><input id="file" type="file" accept=".json" hidden>
+<div id="extended" hidden><label><input id="full" type="checkbox"> Analyse locale approfondie</label>
+<small>Active WebRTC sur le réseau local, une fenêtre de comparaison et un cookie témoin de 15 minutes. Relancez ensuite pour vérifier le témoin.</small></div>
 <details id="route"><summary>Options de diagnostic</summary>
-<label><input type="checkbox" id="ice"> Tester WebRTC localement, sans serveur STUN. Peut provoquer du trafic sur le réseau local.</label>
+<label><input type="checkbox" id="ice"> Tester WebRTC et UDP entre deux pairs de cet onglet, sans serveur STUN. Peut provoquer du trafic sur le réseau local.</label>
 <div id="online" hidden>
+<label id="partitionOption" hidden><input type="checkbox" id="partition"> Comparer le stockage entre deux sites locaux. Ouvre une fenêtre témoin temporaire.</label>
 <label><input type="checkbox" id="persist"> Déposer un témoin fixe de 15 minutes pour une seconde visite.</label>
-<input id="ip" placeholder="IPv4 ou IPv6" aria-label="Adresse attendue" autocomplete="off"> Comparaison locale</div></details>
+<span id="ipField"><input id="ip" placeholder="IPv4 ou IPv6" aria-label="Adresse attendue" autocomplete="off"> Comparaison locale</span></div></details>
 <div id="status" role="status"></div>
 </section>
 <noscript>Activez JavaScript pour lancer une analyse.</noscript>
 <section id="balance" hidden>
+<section id="lab" hidden>
+<h2>Sur cette machine</h2>
+<p>Échanges entre deux points locaux de Dektès, sans accès Internet. Ces tests complémentaires ne valident ni la sortie publique ni le DNS du navigateur.</p>
+<div id="labResults"></div>
+</section>
 <div id="findings"></div>
 <details id="limits"><summary id="limitTitle"></summary><div id="reasons"></div></details>
 <div id="counts"></div>
@@ -1439,14 +1457,15 @@ const labels={visible:'Exposé',blocked:'Refusé',absent:'Absent',info:'Constat'
 function skipped(id){
   if([4,5,6].includes(id))return 'DNS · une zone de test faisant autorité est nécessaire. Le navigateur ne voit pas le résolveur final.'
   if([8,9].includes(id))return 'WebRTC · activer le test ICE local dans les options avant l’analyse.'
-  if([10,11].includes(id))return 'UDP · nécessite un serveur STUN de confiance et une route autorisée.'
+  if(id===11)return 'UDP · activer WebRTC pour vérifier un trajet entre deux pairs locaux. Une mesure Internet exige une sonde distante.'
+  if(id===10)return 'UDP · nécessite un serveur STUN de confiance et une route autorisée.'
   if([12,13,14,54,55].includes(id))return 'Réseau · aucune règle locale datée ne correspond à cette adresse.'
   if(id===3)return 'Double pile · il faut deux destinations distinctes IPv4 et IPv6.'
   if(id<=2)return backend?'IP · seule la famille observée par un frontal distant est mesurable.':'IP · le fichier autonome ne contacte aucun serveur.'
   if(id===31)return 'Transport · les paramètres TCP du client ne sont pas transmis par le frontal.'
-  if([26,27].includes(id))return 'TLS · ouvrir via le frontal HTTPS configuré pour Dektès.'
+  if([26,27].includes(id))return 'TLS · utiliser HTTPS natif ou un frontal HTTPS. Le test TLS de boucle locale reste distinct.'
   if(id<=32||[70,105,116,118].includes(id))return backend?'Serveur · observation indisponible sur cette connexion.':'Serveur · lancer node server.mjs puis ouvrir http://127.0.0.1:8787.'
-  if(id===112)return 'Partitionnement · deux sites témoins distincts sont nécessaires.'
+  if(id===112)return localMode?'Partitionnement · cocher la comparaison des sites locaux dans les options.':'Partitionnement · utiliser le serveur local pour comparer localhost et 127.0.0.1.'
   if(id===113)return 'Persistance · activer le témoin volontaire sur le serveur et revenir dans une nouvelle session.'
   if(id===124)return 'Référence IP · saisir une adresse attendue sur un serveur distant.'
   return 'Comparaison · relancer dans cet onglet pour obtenir une seconde mesure.'
@@ -1506,7 +1525,8 @@ async function scanNetwork(put,expected){
     put(29,protocol.startsWith('HTTP/2')?'HTTP/2 utilisé, paramètres non mesurés':'HTTP/2 non observé sur cette requête','info')
     put(30,protocol.startsWith('HTTP/3')?'HTTP/3 utilisé':'HTTP/3 non observé sur cette requête','info')
   }
-  await scanHints(put)
+  if(data.tcp)put(31,'Connexion TCP directe au serveur Dektès · paramètres des paquets non mesurés','info')
+  await Promise.all([scanHints(put),data.localLab&&localMode?localTests():null])
 }
 const requestDone=req=>new Promise((resolve,reject)=>{
   req.onsuccess=()=>resolve(req.result)
@@ -1611,6 +1631,50 @@ async function scanOptions(put){
   }finally{clearTimeout(timer);pc?.close()}
 }
 
+// No STUN server or third-party signalling. Only exchange descriptions in this tab.
+async function localChannel(put){
+  if(!$('ice').checked)return
+  let left,right,timer
+  if(typeof RTCPeerConnection!=='function')return put(11,'WebRTC absent · UDP Internet inconnu','absent')
+  try{
+    left=new RTCPeerConnection({iceServers:[]})
+    right=new RTCPeerConnection({iceServers:[]})
+    const channel=left.createDataChannel('local')
+    const delivered=new Promise(resolve=>{
+      timer=setTimeout(()=>resolve(false),3900)
+      right.ondatachannel=e=>{
+        e.channel.onmessage=message=>resolve(message.data==='dektes')
+      }
+      channel.onopen=()=>channel.send('dektes')
+    })
+    const pending=[[],[]]
+    function relay(source,dest,queue){
+      source.onicecandidate=({candidate})=>{
+        if(!candidate)return
+        if(dest.remoteDescription)dest.addIceCandidate(candidate).catch(()=>{})
+        else queue.push(candidate)
+      }
+    }
+    relay(left,right,pending[0])
+    relay(right,left,pending[1])
+    await left.setLocalDescription(await left.createOffer())
+    await right.setRemoteDescription(left.localDescription)
+    for(const c of pending[0])await right.addIceCandidate(c)
+    await right.setLocalDescription(await right.createAnswer())
+    await left.setRemoteDescription(right.localDescription)
+    for(const c of pending[1])await left.addIceCandidate(c)
+    if(!await delivered)return put(11,'Pas de livraison WebRTC locale confirmée · UDP Internet inconnu','unknown')
+    const stats=await left.getStats()
+    const rows=[...stats.values()]
+    const selected=rows.find(x=>x.type==='transport'&&x.selectedCandidatePairId)
+    const pair=selected?stats.get(selected.selectedCandidatePairId):rows.find(x=>x.type==='candidate-pair'&&x.nominated&&x.state==='succeeded')
+    const proto=pair&&stats.get(pair.localCandidateId)?.protocol
+    if(proto==='udp')put(11,'Datagramme WebRTC reçu entre deux pairs de cet onglet · UDP Internet inconnu','info')
+    else put(11,'Message local livré · transport UDP non confirmé','unknown')
+  }catch{put(11,'Test WebRTC local impossible · UDP Internet inconnu','unknown')}
+  finally{clearTimeout(timer);left?.close();right?.close()}
+}
+
 ;
 const $=id=>document.getElementById(id)
 const el=(tag,text='',cls='')=>{
@@ -1627,7 +1691,18 @@ for(let i=0;i<32;i++){
 }
 $('mode').textContent=backend?'Sonde serveur':'Analyse locale'
 $('online').hidden=!backend
-if(backend)$('intro').textContent='Comparez les données accessibles à une page et les en-têtes reçus par ce serveur. Les essais incluent une balise vide vers ce serveur. Les mesures du navigateur restent dans cet onglet.'
+const localMode=backend&&['http:','https:'].includes(location.protocol)&&['127.0.0.1','localhost'].includes(location.hostname)
+$('partitionOption').hidden=$('extended').hidden=!localMode
+$('ipField').hidden=localMode
+$('full').onchange=()=>{
+  for(const name of ['ice','partition','persist'])$(name).checked=$('full').checked
+}
+for(const name of ['ice','partition','persist'])$(name).onchange=()=>{
+  $('full').checked=['ice','partition','persist'].every(id=>$(id).checked)
+}
+if(localMode)$('mode').textContent='Diagnostic local'
+if(localMode)$('intro').textContent='Analysez votre navigateur et testez les connexions de cette machine sans accès Internet. Les options permettent de vérifier WebRTC et le stockage entre deux sites locaux.'
+else if(backend)$('intro').textContent='Comparez les données accessibles à une page et les en-têtes reçus par ce serveur. Les essais incluent une balise vide vers ce serveur. Les mesures du navigateur restent dans cet onglet.'
 $('about').onclick=()=>$('help').showModal()
 const groups=[...new Set(catalogue.map(x=>x.group))]
 const fold=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
@@ -1712,6 +1787,9 @@ function summary(){
     }
     findings.append(link)
   }
+  if(current[113].state==='skip'&&current[113].value.startsWith('Témoin posé'))
+    explain(113,'Témoin prêt · relancez sous 15 minutes pour vérifier sa persistance')
+  if(current[112].state==='unknown')explain(112,'Comparaison des sites locaux à vérifier')
   if(current[124].state!=='skip')explain(124,current[124].value)
   else if($('ip').value.trim())explain(124,'Adresse attendue non vérifiée')
   for(const id of [93,94,95]){
@@ -1774,15 +1852,16 @@ async function scan(){
       return
     }
   }
+  $('lab').hidden=true
   $('status').textContent='Analyse en cours…'
   $('ice').disabled=$('persist').disabled=true
-  for(const id of ['run','reset','import','ip'])$(id).disabled=true
+  for(const id of ['run','reset','import','ip','partition','full'])$(id).disabled=true
   try{
     const results={}
     let done=false
     const put=(id,value,state)=>{if(!done&&valid(state))results[id]={value:String(value),state}}
     let timer
-    const tasks=[repeatBrowser,scanMedia,scanStorage,scanNetwork,scanOptions,...(backend?[scanProbes]:[])].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
+    const tasks=[repeatBrowser,scanMedia,scanStorage,scanNetwork,scanOptions,localChannel,...(backend?[scanProbes,scanPartition]:[])].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
     await Promise.race([Promise.allSettled(tasks),new Promise(resolve=>{timer=setTimeout(resolve,9000)})])
     clearTimeout(timer)
     for(const {id} of catalogue)if(!results[id]){
@@ -1790,7 +1869,8 @@ async function scan(){
         put(id,'Erreur ou délai dépassé','unknown')
       else put(id,skipped(id),'skip')
     }
-    const external=performance.getEntriesByType('resource').filter(e=>/^https?:/.test(e.name)&&new URL(e.name).origin!==location.origin)
+    const localWitness=localMode?location.protocol+'//'+(location.hostname==='localhost'?'127.0.0.1':'localhost')+':'+location.port+'/partition':''
+    const external=performance.getEntriesByType('resource').filter(e=>/^https?:/.test(e.name)&&new URL(e.name).origin!==location.origin&&e.name.split('#')[0]!==localWitness)
     put(125,external.length+' ressource(s) tierce(s) dans Resource Timing',external.length?'visible':'info')
     const report=reduced(results)
     const clean=report.states.length===127&&report.states.every(valid)&&Object.keys(report).join(',')==='version,states'
@@ -1828,8 +1908,9 @@ async function scan(){
   }catch{
     $('status').textContent='Analyse interrompue. Aucun résultat de protection ne peut être déduit.'
   }finally{
+    $('full').checked=false
     $('ice').disabled=$('persist').disabled=false
-    for(const id of ['run','reset','import','ip'])$(id).disabled=false
+    for(const id of ['run','reset','import','ip','partition','full'])$(id).disabled=false
   }
 }
 $('run').onclick=scan
@@ -1842,7 +1923,8 @@ $('reset').onclick=()=>{
   $('counts').replaceChildren()
   $('findings').replaceChildren()
   $('reasons').replaceChildren()
-  $('ice').checked=$('persist').checked=false
+  $('full').checked=$('ice').checked=$('persist').checked=$('partition').checked=false
+  $('labResults').replaceChildren()
   if(backend)clearWitness()
   $('delta').textContent=''
   $('filter').length=2
