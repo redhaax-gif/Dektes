@@ -29,3 +29,14 @@ test('désaccord entre deux sorties, pas de déduction sur la cause',()=>{
   assert.match(rows[124].value,/différentes/)
   assert.equal(rows[14].state,'unknown')
 })
+test('une adresse et un opérateur ne suffisent pas à classer un réseau',()=>{
+  const rows={}
+  const failure={failure:'Connexion interrompue'}
+  const ip='192.0.2.1'
+  const geo={ip,data:{asn:'AS64500',company:'Exemple',country:'France',timezone:'Europe/Paris'}}
+  describeRoute((id,value,state)=>rows[id]={value,state},[{ip},failure,{ip},failure,geo],'')
+  assert.equal(rows[12].state,'info')
+  assert.equal(rows[14].state,'unknown')
+  assert.match(rows[14].value,/IPQuery · Connexion interrompue/)
+  assert.match(rows[14].value,/ipapi.is · type non fourni/)
+})

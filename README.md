@@ -15,8 +15,10 @@ Sur Linux, décompressez [la dernière version](https://github.com/redhaax-gif/d
 ### Mesurer sa connexion
 
 1. Cochez **Mesurer ma connexion Internet** après avoir lu la liste des services. Laissez les options DNS, WebRTC et stockage actives pour la couverture maximale.
-2. Lancez l’analyse et autorisez la fenêtre témoin. Sélectionnez **Mesurer une seconde fois** dans les 15 minutes pour les contrôles de comparaison et de persistance.
+2. Lancez l’analyse et autorisez la fenêtre témoin. Sur une connexion lente, chaque passage peut prendre jusqu’à 65 secondes. Sélectionnez **Mesurer une seconde fois** dans les 15 minutes pour les contrôles de comparaison et de persistance.
 3. Vérifiez les résultats incertains et les contrôles non exécutés. Une indisponibilité, un quota, l’absence d’IPv6 ou un navigateur restrictif peuvent limiter la couverture.
+
+Les adresses IP, DNS et WebRTC sont affichées par défaut. Utilisez **Masquer les adresses** avant de partager votre écran. Les autres informations visibles, dont les noms de périphériques fournis par le navigateur, restent affichées.
 
 Les essais de laboratoire sont exclus du total interprétable. Une absence d’API ou un statut de permission non pris en charge est une observation. Aucun score d’anonymat n’est déduit. Le rapport JSON exporte les états sans les valeurs brutes.
 

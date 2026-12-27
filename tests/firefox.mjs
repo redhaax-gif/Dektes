@@ -30,7 +30,7 @@ try{
   async function send(method,params={}){
     socket.send(JSON.stringify({id:++id,method,params}))
     for(;;){
-      const [m]=await once(socket,'message',{signal:AbortSignal.timeout(30000)})
+      const [m]=await once(socket,'message',{signal:AbortSignal.timeout(process.env.DEKTES_LIVE==='yes'?80000:30000)})
       const reply=JSON.parse(m.data)
       if(reply.id!==id)continue
       if(reply.error)throw Error(reply.message)
@@ -55,7 +55,12 @@ try{
       assert.equal(await run("Object.values(current).some(v=>v.proof!==undefined)"),false)
       console.log(await run("JSON.stringify(catalogue.filter(x=>['skip','unknown'].includes(current[x.id].state)).map(x=>[x.id,current[x.id].state]))"))
       console.log(await run("JSON.stringify([1,2,3,4,5,6,10,11,12,13,14,54,55,124,125].map(id=>[id,current[id].state,current[id].state==='unknown'||[3,5,6,11,124,125].includes(id)?current[id].value:'']))"))
-      assert.equal(await run("[1,2,4,10].every(id=>current[id].state!=='visible'||!document.body.textContent.includes(current[id].value))"),true)
+      assert.equal(await run("showIP && [1,2,4,10].every(id=>current[id].state!=='visible'||$('c'+id).querySelector('.value').textContent===current[id].value)"),true)
+      if(await run("!!document.querySelector('.item button')")){
+        await run("document.querySelector('.item button').click()")
+        assert.equal(await run("!showIP && [1,2,4,10].every(id=>current[id].state!=='visible'||!document.body.textContent.includes(current[id].value))"),true)
+        await run("document.querySelector('.item button').click()")
+      }
       assert.equal(await run("reduced(current).states.every(valid)&&!JSON.stringify(reduced(current)).includes('.')"),true)
       if(!i)await run('scan()')
     }
