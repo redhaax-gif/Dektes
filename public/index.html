@@ -6,7 +6,7 @@
 <title>Dektès — Diagnostic de confidentialité</title>
 <link rel="icon" href="data:,">
 <style>/*STYLE*/</style>
-<body>
+<body data-hosted="no" data-peer="">
 <header><div class="wrap bar">
 <strong><svg width="39" height="32" viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><path d="M1 16Q21 -9 41 16Q21 41 1 16Z"/><circle cx="21" cy="16" r="8"/><circle cx="21" cy="16" r="2" fill="currentColor"/></svg>Dektès</strong>
 <span id="mode"></span><button id="about">Comment ça marche ?</button></div></header>
@@ -18,8 +18,8 @@
 <p id="intro">Examinez les informations accessibles à une page web, puis comparez deux configurations. Les résultats restent dans cet onglet.</p>
 <button id="run">Lancer l’analyse <b>↗</b></button>
 <button id="import">Importer une référence</button><input id="file" type="file" accept=".json" hidden>
-<div id="extended" hidden><label><input id="full" type="checkbox"> Analyse locale approfondie</label>
-<small>Active WebRTC sur le réseau local, une fenêtre de comparaison et un cookie témoin de 15 minutes. Relancez ensuite pour vérifier le témoin.</small></div>
+<div id="extended" hidden><label><input id="full" type="checkbox"> Analyse approfondie avec vérification en laboratoire</label>
+<small>Active WebRTC local, un cookie de 15 minutes et, si disponible, une fenêtre de comparaison. Les essais du serveur sont séparés des mesures Internet.</small></div>
 <details id="route"><summary>Options de diagnostic</summary>
 <label><input type="checkbox" id="ice"> Tester WebRTC et UDP entre deux pairs de cet onglet, sans serveur STUN. Peut provoquer du trafic sur le réseau local.</label>
 <div id="online" hidden>
@@ -30,6 +30,11 @@
 </section>
 <noscript>Activez JavaScript pour lancer une analyse.</noscript>
 <section id="balance" hidden>
+<section id="proof" hidden>
+<h2 id="proofTitle"></h2>
+<p id="breakdown"></p>
+<details><summary>Voir les vérifications de laboratoire</summary><div id="trace"></div></details>
+</section>
 <section id="lab" hidden>
 <h2>Sur cette machine</h2>
 <p>Échanges entre deux points locaux de Dektès, sans accès Internet. Ces tests complémentaires ne valident ni la sortie publique ni le DNS du navigateur.</p>

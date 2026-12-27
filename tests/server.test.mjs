@@ -131,3 +131,31 @@ test('partitionnement uniquement entre les deux noms de la boucle locale',async(
   assert.equal((await query('/partition',{host:'scan.example'},'GET',hosted)).status,404)
   assert.equal((await query('/partition',{host:'localhost.bad.example'})).status,403)
 })
+test('laboratoire hébergé · témoins fixes, sans destination paramétrable',async()=>{
+  const path='/api/controls'
+  const headers={host:'scan.example',...probe}
+  assert.equal((await query(path,{host:'scan.example'},'GET',hosted)).status,403)
+  assert.equal((await query(path, {...headers,origin:'https://autre.example'},'GET',hosted)).status,403)
+  assert.equal((await query(path+'?host=example.com',headers,'GET',hosted)).status,404)
+  const {body}=await query(path,headers,'GET',hosted)
+  const {evidence}=JSON.parse(body)
+  for(const id of [1,2,3,4,5,6,10,11,12,13,14,26,27,31,124])assert.ok(evidence[id],'témoin '+id)
+  assert.match(evidence[12],/fictif/)
+  assert.match(evidence[10],/STUN/)
+  assert.match(evidence[5],/A et .* AAAA/)
+})
+test('le site secondaire ne sert que le témoin et bloque les autres routes',async()=>{
+  assert.throws(()=>application('https://scan.example',[],null,'https://scan.example:9443'))
+  assert.throws(()=>application('https://scan.example',[],null,'http://other.test'))
+  const pair=application('https://scan.example',[],null,'https://other.test')
+  pair.listen(0,'127.0.0.1')
+  await once(pair,'listening')
+  try{
+    const h={host:'other.test'}
+    assert.equal((await query('/',h,'GET',pair)).status,403)
+    assert.equal((await query('/api/controls',{...h,...probe},'GET',pair)).status,403)
+    const page=await query('/partition',h,'GET',pair)
+    assert.equal(page.status,200)
+    assert.match(page.headers['content-security-policy'],/frame-ancestors https:\/\/scan\.example$/)
+  }finally{pair.close()}
+})

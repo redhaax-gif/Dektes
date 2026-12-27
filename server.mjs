@@ -1,3 +1,4 @@
+import {controls} from './controls.mjs'
 import {laboratory} from './lab.mjs'
 import {createServer as httpsServer} from 'node:https'
 import {readFileSync} from 'node:fs'
@@ -9,10 +10,11 @@ import {fileURLToPath} from 'node:url'
 import {build} from './build.mjs'
 
 const partitionPage=readFileSync(new URL('./public/partition.html',import.meta.url),'utf8')
-export function application(origin='',networks=[],credentials=null){
+export function application(origin='',networks=[],credentials=null,peer=''){
   let lab,expires=0
   const lookup=networkLookup(networks)
   if(origin && (!origin.startsWith('https://') || new URL(origin).origin!==origin)) throw Error('PUBLIC_ORIGIN doit être une origine HTTPS sans barre finale')
+  if(peer&&(!origin||!peer.startsWith('https://')||new URL(peer).origin!==peer||new URL(peer).hostname===new URL(origin).hostname))throw Error('PARTITION_ORIGIN doit être un second site HTTPS')
   const probe=fixtures()
   const page=build(true)
   const listen=credentials?fn=>httpsServer(credentials,fn):createServer
@@ -28,6 +30,11 @@ export function application(origin='',networks=[],credentials=null){
     res.setHeader('Content-Security-Policy',"frame-ancestors 'none'")
     res.setHeader('Cross-Origin-Resource-Policy','same-origin')
     const fail=status=>{res.writeHead(status);res.end()}
+    if(peer&&host===new URL(peer).host&&req.method==='GET'&&req.url==='/partition'){
+      res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; frame-ancestors "+origin)
+      res.setHeader('Content-Type','text/html; charset=utf-8')
+      return res.end(partitionPage.replace('OPPOSITE',origin))
+    }
     if(!allowed)return fail(403)
     if(probe(req,res,publicURL))return
     if(req.method!=='GET')return fail(405)
@@ -37,7 +44,9 @@ export function application(origin='',networks=[],credentials=null){
         const opposite=scheme+(host.startsWith('127.')?'localhost':'127.0.0.1')+':'+req.socket.localPort
         return res.end(page.replace("frame-src 'self'", "frame-src 'self' "+opposite))
       }
-      return res.end(page)
+      const configured=page.replace('data-hosted="no"','data-hosted="yes"')
+      if(peer)return res.end(configured.replace("frame-src 'self'", "frame-src 'self' "+peer).replace('data-peer=""','data-peer="'+peer+'"'))
+      return res.end(configured)
     }
     if(req.url==='/partition'&&!origin){
       const opposite=scheme+(host.startsWith('127.')?'localhost':'127.0.0.1')+':'+req.socket.localPort
@@ -45,17 +54,25 @@ export function application(origin='',networks=[],credentials=null){
       res.setHeader('Content-Type','text/html; charset=utf-8')
       return res.end(partitionPage.replace('OPPOSITE',opposite))
     }
-    if(req.url!=='/api/observe'&&req.url!=='/api/lab')return fail(404)
+    if(req.url!=='/api/observe'&&req.url!=='/api/lab'&&req.url!=='/api/controls')return fail(404)
     if(h['x-dektes']!=='1'||(h.origin && h.origin!==publicURL)||
       (h['sec-fetch-site'] && h['sec-fetch-site']!=='same-origin'))return fail(403)
+    if(req.url==='/api/controls'){
+      if(!lab||Date.now()>expires){
+        lab=laboratory().then(async samples=>({samples,proof:await controls(samples)}))
+        expires=Date.now()+60000
+      }
+      res.setHeader('Content-Type','application/json')
+      try{return res.end(JSON.stringify((await lab).proof))}catch{return fail(503)}
+    }
     if(req.url==='/api/lab'){
       if(origin||!['127.0.0.1','::1'].includes(req.socket.remoteAddress))return fail(403)
       if(!lab||Date.now()>expires){
-        lab=laboratory()
+        lab=laboratory().then(async samples=>({samples,proof:await controls(samples)}))
         expires=Date.now()+15000
       }
       res.setHeader('Content-Type','application/json')
-      try{return res.end(JSON.stringify(await lab))}catch{return fail(503)}
+      try{return res.end(JSON.stringify((await lab).samples))}catch{return fail(503)}
     }
     // A native TLS listener never trusts reverse proxy headers.
     const address=credentials?req.socket.remoteAddress:origin && isIP(h['x-dektes-ip']) ? h['x-dektes-ip'] : null
@@ -78,6 +95,6 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
   const {TLS_KEY,TLS_CERT}=process.env
   if(!!TLS_KEY!==!!TLS_CERT)throw Error('Fournir TLS_KEY et TLS_CERT ensemble')
   const credentials=TLS_KEY?{key:readFileSync(TLS_KEY),cert:readFileSync(TLS_CERT)}:null
-  const server=application(process.env.PUBLIC_ORIGIN,loadNetworks(process.env.NETWORKS_FILE),credentials)
+  const server=application(process.env.PUBLIC_ORIGIN,loadNetworks(process.env.NETWORKS_FILE),credentials,process.env.PARTITION_ORIGIN)
   server.listen(Number(process.env.PORT??8787),'127.0.0.1',()=>console.log('Dektès · '+(process.env.PUBLIC_ORIGIN||(credentials?'https':'http')+'://127.0.0.1:'+server.address().port)))
 }

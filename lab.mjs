@@ -12,8 +12,8 @@ import {tmpdir,devNull} from 'node:os'
 import {join} from 'node:path'
 
 const v4='127.0.0.1', v6='::1'
-async function tcp(host){
-  const server=createServer(s=>s.end())
+async function tcp(host,proof){
+  const server=createServer(s=>{if(proof)proof.ipv4Peer=s.remoteAddress;s.end()})
   let client
   try{
     server.listen(0,host)
@@ -24,7 +24,7 @@ async function tcp(host){
   }finally{client?.destroy();server.close()}
 }
 
-async function dns(){
+async function dns(proof){
   const socket=createSocket('udp4')
   const resolver=new Resolver({timeout:600,tries:1})
   const seen=new Set()
@@ -40,10 +40,13 @@ async function dns(){
       const addr=type===1?Buffer.from([127,0,0,1]):Buffer.from('00000000000000000000000000000001','hex')
       const head=Buffer.from('84000001000100000000','hex')
       const answer=Buffer.from([192,12,0,type,0,1,0,0,0,0,0,addr.length])
+      proof.source=peer.address
+      proof[type===1?'a':'aaaa']++
       seen.add(type)
       socket.send(Buffer.concat([q.subarray(0,2),head,q.subarray(12,29),answer,addr]),peer.port,v4,()=>{})
     })
     const [a,aaaa]=await Promise.all([resolver.resolve4('dektes.test'),resolver.resolve6('dektes.test')])
+    proof.matches=proof.source===v4&&a[0]===v4&&aaaa[0]===v6
     return seen.size===2&&a[0]===v4&&aaaa[0]===v6
   }finally{resolver.cancel();socket.close()}
 }
@@ -84,7 +87,8 @@ async function tls(){
 }
 
 export async function laboratory(){
-  const entries={ipv4:tcp(v4),ipv6:tcp(v6),dns:dns(),udp:udp(),tls:tls()}
+  const proof={dnsProof:{a:0,aaaa:0}}
+  const entries={ipv4:tcp(v4,proof),ipv6:tcp(v6),dns:dns(proof.dnsProof),udp:udp(),tls:tls()}
   const values=await Promise.allSettled(Object.values(entries))
-  return Object.fromEntries(Object.keys(entries).map((k,i)=>[k,values[i].status==='fulfilled'?values[i].value:null]))
+  return {...proof,...Object.fromEntries(Object.keys(entries).map((k,i)=>[k,values[i].status==='fulfilled'?values[i].value:null]))}
 }

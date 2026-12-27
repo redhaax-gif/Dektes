@@ -8,3 +8,6 @@ Conserver la page existante. Chaque entrée du référentiel doit indiquer sa pr
 
 ## Fonctionnement adaptatif
 Mesurer le trajet de la page, proposer un laboratoire complémentaire limité à la boucle locale et vérifier le cloisonnement entre localhost et 127.0.0.1. Séparer explicitement les preuves de laboratoire des observations de sortie Internet. Autoriser HTTPS natif avec un certificat fourni, sans modification de la confiance système. Vérifier les pannes, la portée des résultats et les anciennes fonctions dans Firefox isolé.
+
+## Couverture par preuve
+Deux bilans séparés. Le diagnostic actuel conserve ses états et ses limites. Une vérification approfondie supplémentaire teste les contrôles manquants sur des échanges en boucle locale et des références documentaires étiquetées. Aucun résultat de laboratoire ne compte comme une mesure Internet. Un test en erreur ou absent reste visible. Valider sur HTTP, HTTPS et une instance hébergée de test.

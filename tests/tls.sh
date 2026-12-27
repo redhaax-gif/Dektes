@@ -23,7 +23,10 @@ PORT="$backend" PUBLIC_ORIGIN="https://localhost:$frontend" node "$root/server.m
 back=$!
 caddy run --config Caddyfile >caddy.log 2>&1 &
 front=$!
-sleep 1
+for attempt in {1..50}; do
+  if grep -q 'Dektès' node.log && grep -q 'serving initial configuration' caddy.log; then break; fi
+  sleep 0.2
+done
 if ! kill -0 "$back" || ! kill -0 "$front"; then cat node.log caddy.log;exit 1;fi
 curl -fsS --noproxy '*' --cacert cert.pem --resolve "localhost:$frontend:127.0.0.1" "https://localhost:$frontend/api/observe" -H 'X-Dektes: 1' -H 'X-Dektes-IP: 192.0.2.3' -H 'Cookie: secret' >response.json
 node -e '

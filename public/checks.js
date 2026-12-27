@@ -15,6 +15,19 @@ function skipped(id){
   if(id===124)return 'Référence IP · saisir une adresse attendue sur un serveur distant.'
   return 'Comparaison · relancer dans cet onglet pour obtenir une seconde mesure.'
 }
+function reportRegion(put,network,timezone,language){
+  const {asn,operator,region,zone,type,languages,source,date}=network
+  const origin=' · estimation '+source+' ('+date+')'
+  put(12,'AS'+asn+' · '+operator+origin,'info')
+  put(13,region+' · '+zone+origin,'info')
+  put(14,type+origin,'info')
+  try{
+    const match=timezone===zone
+    put(54,match?'Même fuseau déclaré et estimé':'Fuseaux différents · voyage ou réglage possible','info')
+    const lang=language.split('-')[0].toLowerCase()
+    if(lang)put(55,languages.includes(lang)?'Langue principale référencée pour la région':'Langue absente de cette liste régionale · indice non probant','info')
+  }catch{put(54,'Fuseau non comparable','unknown')}
+}
 async function scanNetwork(put,expected){
   const rtc=typeof RTCPeerConnection==='function'
   put(7,rtc?'API disponible':'API absente',rtc?'visible':'absent')
@@ -35,19 +48,7 @@ async function scanNetwork(put,expected){
     put(family===4?1:2,'Frontal sur la boucle locale · adresse publique inconnue','skip')
   }else if(address){
     put(family===4?1:2,address,'visible')
-    if(data.network){
-      const {asn,operator,region,zone,type,languages,source,date}=data.network
-      const origin=' · estimation '+source+' ('+date+')'
-      put(12,'AS'+asn+' · '+operator+origin,'info')
-      put(13,region+' · '+zone+origin,'info')
-      put(14,type+origin,'info')
-      try{
-        const match=new Intl.DateTimeFormat().resolvedOptions().timeZone===zone
-        put(54,match?'Même fuseau déclaré et estimé':'Fuseaux différents · voyage ou réglage possible','info')
-        const lang=navigator.language.split('-')[0].toLowerCase()
-        if(lang)put(55,languages.includes(lang)?'Langue principale référencée pour la région':'Langue absente de cette liste régionale · indice non probant','info')
-      }catch{put(54,'Fuseau non comparable','unknown')}
-    }
+    if(data.network)reportRegion(put,data.network,new Intl.DateTimeFormat().resolvedOptions().timeZone,navigator.language)
     if(expected){
       const normalize=x=>x.includes(':')?new URL('http://['+x+']/').hostname:x
       try{

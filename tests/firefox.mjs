@@ -8,14 +8,17 @@ import assert from 'node:assert/strict'
 import {application} from '../server.mjs'
 const secure=!!process.env.CERTUTIL
 const dir=mkdtempSync(join(tmpdir(),'dektes-'))
-const app=application('',[],secure?makeCredentials(dir,process.env.CERTUTIL):null)
-app.listen(0,'127.0.0.1')
+const hosted=process.env.HOSTED==='1'
+if(hosted&&!secure)throw Error('Hosted test requires CERTUTIL')
+const port=hosted?18479:0
+const app=application(hosted?'https://127.0.0.1:'+port:'',[],secure?makeCredentials(dir,process.env.CERTUTIL):null,hosted?'https://localhost:'+port:'')
+app.listen(port,'127.0.0.1')
 await once(app,'listening')
 const ff=spawn(process.env.FIREFOX||'/usr/lib/firefox/firefox',['--headless','--no-remote','--profile',dir,'--remote-debugging-port','0'],{stdio:['ignore','ignore','pipe']})
 let socket
 try{
   const addr=await new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(Error('Firefox inaccessible')),12000)
+    const timer=setTimeout(()=>reject(Error('Firefox inaccessible')),30000)
     ff.stderr.on('data',data=>{
       const match=data.toString().match(/ws:\/\/[^\s]+/)
       if(match){clearTimeout(timer);resolve(match[0])}
@@ -86,10 +89,15 @@ try{
     assert.equal(await run("Object.values(current).some(v=>v.value==='Erreur ou délai dépassé')"),false)
     assert.equal(await run("Object.keys(localStorage).some(k=>k.startsWith('dektes_'))"),false)
     if(http){
+      if(hosted){
+        assert.equal(await run("localMode"),false)
+        assert.equal(await run("$('lab').hidden"),true)
+      }else{
       assert.equal(await run("$('labResults').children.length"),5)
       console.log(await run("$('labResults').innerText"))
       assert.equal(await run("$('labResults').innerText.includes('Datagramme de contrôle')"),true)
       assert.equal(await run("$('labResults').innerText.includes('Réponses A et AAAA')"),true)
+      }
       assert.equal(await run("current[31].state"),'info')
       assert.equal(await run("current[127].state"),'info')
       assert.equal(await run("document.cookie.includes('dektes_')"),false)
@@ -109,12 +117,18 @@ try{
     if(http){
       console.log(await run('current[112].value'))
       console.log('Étendu',await run('current[122].value'))
-      assert.equal(await run("current[125].value.startsWith('0 ')"),true)
+      console.log(await run("$('breakdown').textContent"))
+      assert.equal(await run("$('proofTitle').textContent.startsWith('127 / 127')"),true)
+      assert.equal(await run("catalogue.every(x=>current[x.id].state!=='skip'||!!current[x.id].proof)"),true)
+      assert.equal(await run("catalogue.every(x=>current[x.id].value!=='Erreur ou délai dépassé')"),true)
+      assert.equal(await run("JSON.stringify(reduced(current)).includes('192.0.2.')"),false)
+      if(!hosted)assert.equal(await run("current[125].value.startsWith('0 ')"),true)
       assert.equal(await run("current[120].state"),'info')
       assert.ok(['visible','info'].includes(await run('current[112].state')))
       await run('scan()')
       console.log('Étendu après deuxième lecture',await run('current[122].value'))
       assert.equal(await run('current[113].state'),'info')
+      assert.equal(await run("$('proofTitle').textContent.startsWith('127 / 127')"),true)
       assert.equal(await run("document.cookie.includes('dektes_visit')"),false)
       assert.deepEqual(JSON.parse(await run("JSON.stringify(catalogue.filter(x=>current[x.id].state==='skip').map(x=>x.id))")),[1,2,3,4,5,6,10,12,13,14,...(secure?[]:[26,27]),54,55,124])
     }
@@ -149,8 +163,16 @@ try{
       await run('scan()')
       assert.equal(await run("current[113].state"),'info')
       assert.equal(await run("document.cookie.includes('dektes_visit')"),false)
+      await run("$('reset').click();$('full').click();scan()")
+      console.log('Premier passage approfondi',await run("$('breakdown').textContent"))
+      assert.equal(await run("$('proofTitle').textContent.startsWith('127 / 127')"),true)
+      assert.equal(await run("current[113].state==='skip'&&!!current[113].proof&&!!current[120].proof"),true)
+      assert.equal(await run("current[1].state==='skip'&&current[1].proof.includes('127.0.0.1')"),true)
+      assert.equal(await run("current[12].proof.includes('fictif')"),true)
+      assert.equal(await run("document.documentElement.scrollWidth<=innerWidth"),true)
       await new Promise(resolve=>app.close(resolve))
       await run('scan()')
+      assert.equal(await run("$('proofTitle').textContent.startsWith('127 / 127')"),false)
       assert.equal(await run("current[15].state"),'unknown')
       assert.equal(await run("current[33].state"),'visible')
       assert.equal(await run("$('findings').textContent.includes('indisponible')"),true)

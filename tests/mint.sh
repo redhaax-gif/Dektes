@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 args=()
+if test "${HOSTED:-0}" = 1; then args+=(--setenv HOSTED 1); fi
 if test -n "${CERTUTIL:-}"; then args+=(--ro-bind "$CERTUTIL" /certutil --setenv CERTUTIL /certutil); fi
 for d in /bin /lib /lib64; do
   if test -L "$d"; then args+=(--symlink "$(readlink "$d")" "$d"); fi

@@ -13,8 +13,14 @@ for(let i=0;i<32;i++){
 }
 $('mode').textContent=backend?'Sonde serveur':'Analyse locale'
 $('online').hidden=!backend
-const localMode=backend&&['http:','https:'].includes(location.protocol)&&['127.0.0.1','localhost'].includes(location.hostname)
-$('partitionOption').hidden=$('extended').hidden=!localMode
+const localMode=backend&&document.body.dataset.hosted!=='yes'&&['http:','https:'].includes(location.protocol)&&['127.0.0.1','localhost'].includes(location.hostname)
+const secondSite=localMode?location.protocol+'//'+(location.hostname==='localhost'?'127.0.0.1':'localhost')+':'+location.port:document.body.dataset.peer
+$('partitionOption').hidden=!secondSite
+$('extended').hidden=!backend
+if(secondSite&&!localMode){
+  $('partitionOption').lastChild.textContent=' Comparer le stockage avec '+secondSite+' dans une fenêtre temporaire.'
+  $('extended').querySelector('small').append(' Le site témoin '+secondSite+' recevra également une requête.')
+}
 $('ipField').hidden=localMode
 $('full').onchange=()=>{
   for(const name of ['ice','partition','persist'])$(name).checked=$('full').checked
@@ -58,8 +64,9 @@ function render(){
       d.id='c'+x.id
       d.open=expanded.includes(d.id)
       const sensitive=v&&x.id<=2&&v.state==='visible'
-      s.append(el('span',x.name),el('span',sensitive&&!showIP?'Adresse masquée':v?.value??x.mode,'value'),el('em',v?labels[v.state]:x.priority,v?.state))
+      s.append(el('span',x.name),el('span',sensitive&&!showIP?'Adresse masquée':v?.value??x.mode,'value'),el('em',v?.proof?'Labo seul':v?labels[v.state]:x.priority,v?.proof?'labOnly':v?.state))
       d.append(s)
+      if(v?.proof)d.append(el('p','Laboratoire uniquement · '+v.proof,'proofNote'))
       if(changed.has(x.id))d.append(el('p','Changement · '+labels[base[x.id].state]+' → '+labels[v.state]+(base[x.id].state===v.state?' (valeur différente)':'')))
       if(changed.has(x.id)&&x.id>2&&base[x.id].value!==undefined)
         d.append(el('p','Première analyse · '+base[x.id].value))
@@ -88,7 +95,7 @@ function summary(){
     reasons.get(row.value).push(name)
   }
   $('limits').hidden=!reasons.size
-  $('limitTitle').textContent='Pourquoi certains contrôles sont-ils non testés ?'
+  $('limitTitle').textContent='Quelles mesures manquent pour ma connexion ?'
   $('reasons').replaceChildren()
   for(const [reason,names] of reasons){
     const entry=el('details')
@@ -128,7 +135,7 @@ function summary(){
     if(state==='diff'&&!base)continue
     const n=state==='diff'?changed.size:Object.values(current).filter(x=>x.state===state).length
     $('filter').add(new Option(title,state))
-    const b=el('button',title+' · '+n,state)
+    const b=el('button',(state==='skip'&&!$('proof').hidden?'Sans mesure réelle':title)+' · '+n,state)
     b.onclick=()=>{$('filter').value=$('filter').value===state?'':state;render()}
     $('counts').append(b)
   }
@@ -174,16 +181,20 @@ async function scan(){
       return
     }
   }
+  $('proof').hidden=true
   $('lab').hidden=true
   $('status').textContent='Analyse en cours…'
   $('ice').disabled=$('persist').disabled=true
   for(const id of ['run','reset','import','ip','partition','full'])$(id).disabled=true
   try{
     const results={}
+    const evidence={}
+    const extended=backend&&$('ice').checked&&(!secondSite||$('partition').checked)
     let done=false
-    const put=(id,value,state)=>{if(!done&&valid(state))results[id]={value:String(value),state}}
+    const put=(id,value,state)=>{if(!done&&valid(state))results[id]={value:String(value),state,unconfirmed:value==='Erreur ou délai dépassé'}}
     let timer
     const tasks=[repeatBrowser,scanMedia,scanStorage,scanNetwork,scanOptions,localChannel,...(backend?[scanProbes,scanPartition]:[])].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
+    if(extended)tasks.push(checkControls(evidence))
     await Promise.race([Promise.allSettled(tasks),new Promise(resolve=>{timer=setTimeout(resolve,9000)})])
     clearTimeout(timer)
     for(const {id} of catalogue)if(!results[id]){
@@ -191,9 +202,9 @@ async function scan(){
         put(id,'Erreur ou délai dépassé','unknown')
       else put(id,skipped(id),'skip')
     }
-    const localWitness=localMode?location.protocol+'//'+(location.hostname==='localhost'?'127.0.0.1':'localhost')+':'+location.port+'/partition':''
+    const localWitness=secondSite?secondSite+'/partition':''
     const external=performance.getEntriesByType('resource').filter(e=>/^https?:/.test(e.name)&&new URL(e.name).origin!==location.origin&&e.name.split('#')[0]!==localWitness)
-    put(125,external.length+' ressource(s) tierce(s) dans Resource Timing',external.length?'visible':'info')
+    put(125,external.length+' ressource(s) tierce(s) hors témoin de stockage dans Resource Timing',external.length?'visible':'info')
     const report=reduced(results)
     const clean=report.states.length===127&&report.states.every(valid)&&Object.keys(report).join(',')==='version,states'
     put(126,clean?'Structure vérifiée · version et 127 états uniquement':'Structure non vérifiée',clean?'info':'unknown')
@@ -220,12 +231,13 @@ async function scan(){
     put(122,'Calcul en cours','info')
     put(122,(127-countState('skip')-countState('unknown'))+' interprétables · '+countState('unknown')+' incertains · '+countState('skip')+' non exécutés','info')
     done=true
+    if(extended)showProof(results,evidence)
     current=results
     showIP=false
     $('search').value=$('filter').value=''
     summary()
     render()
-    $('status').textContent='Sur 127 contrôles · '+results[122].value
+    $('status').textContent=extended?$('proofTitle').textContent+' · voir la répartition ci-dessous':'Sur 127 contrôles · '+results[122].value
     $('run').textContent='Relancer l’analyse ↗'
   }catch{
     $('status').textContent='Analyse interrompue. Aucun résultat de protection ne peut être déduit.'
@@ -247,6 +259,9 @@ $('reset').onclick=()=>{
   $('reasons').replaceChildren()
   $('full').checked=$('ice').checked=$('persist').checked=$('partition').checked=false
   $('labResults').replaceChildren()
+  $('trace').replaceChildren()
+  $('proof').hidden=true
+  $('proofTitle').textContent=$('breakdown').textContent=''
   if(backend)clearWitness()
   $('delta').textContent=''
   $('filter').length=2

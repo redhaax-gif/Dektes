@@ -96,8 +96,14 @@ summary small{font-size:11px;text-align:right}
 #extended small{display:block;color:#d1dfd9;margin-top:3px;line-height:1.55}
 input[type=checkbox]{accent-color:#e4ab63}
 @media(max-width:850px){#extended{max-width:100%}}
+#proof{padding:18px 0;border-bottom:1px solid var(--rule)}
+#proof p{max-width:760px;margin:6px 0 0;color:var(--muted)}
+#trace{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px;font-size:14px}
+#trace b{padding:0}
+.labOnly{background:#e2ebf5;color:#26496e}
+.item .proofNote{color:#26496e}
 </style>
-<body>
+<body data-hosted="no" data-peer="">
 <header><div class="wrap bar">
 <strong><svg width="39" height="32" viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><path d="M1 16Q21 -9 41 16Q21 41 1 16Z"/><circle cx="21" cy="16" r="8"/><circle cx="21" cy="16" r="2" fill="currentColor"/></svg>Dektès</strong>
 <span id="mode"></span><button id="about">Comment ça marche ?</button></div></header>
@@ -109,8 +115,8 @@ input[type=checkbox]{accent-color:#e4ab63}
 <p id="intro">Examinez les informations accessibles à une page web, puis comparez deux configurations. Les résultats restent dans cet onglet.</p>
 <button id="run">Lancer l’analyse <b>↗</b></button>
 <button id="import">Importer une référence</button><input id="file" type="file" accept=".json" hidden>
-<div id="extended" hidden><label><input id="full" type="checkbox"> Analyse locale approfondie</label>
-<small>Active WebRTC sur le réseau local, une fenêtre de comparaison et un cookie témoin de 15 minutes. Relancez ensuite pour vérifier le témoin.</small></div>
+<div id="extended" hidden><label><input id="full" type="checkbox"> Analyse approfondie avec vérification en laboratoire</label>
+<small>Active WebRTC local, un cookie de 15 minutes et, si disponible, une fenêtre de comparaison. Les essais du serveur sont séparés des mesures Internet.</small></div>
 <details id="route"><summary>Options de diagnostic</summary>
 <label><input type="checkbox" id="ice"> Tester WebRTC et UDP entre deux pairs de cet onglet, sans serveur STUN. Peut provoquer du trafic sur le réseau local.</label>
 <div id="online" hidden>
@@ -121,6 +127,11 @@ input[type=checkbox]{accent-color:#e4ab63}
 </section>
 <noscript>Activez JavaScript pour lancer une analyse.</noscript>
 <section id="balance" hidden>
+<section id="proof" hidden>
+<h2 id="proofTitle"></h2>
+<p id="breakdown"></p>
+<details><summary>Voir les vérifications de laboratoire</summary><div id="trace"></div></details>
+</section>
 <section id="lab" hidden>
 <h2>Sur cette machine</h2>
 <p>Échanges entre deux points locaux de Dektès, sans accès Internet. Ces tests complémentaires ne valident ni la sortie publique ni le DNS du navigateur.</p>
@@ -1470,6 +1481,19 @@ function skipped(id){
   if(id===124)return 'Référence IP · saisir une adresse attendue sur un serveur distant.'
   return 'Comparaison · relancer dans cet onglet pour obtenir une seconde mesure.'
 }
+function reportRegion(put,network,timezone,language){
+  const {asn,operator,region,zone,type,languages,source,date}=network
+  const origin=' · estimation '+source+' ('+date+')'
+  put(12,'AS'+asn+' · '+operator+origin,'info')
+  put(13,region+' · '+zone+origin,'info')
+  put(14,type+origin,'info')
+  try{
+    const match=timezone===zone
+    put(54,match?'Même fuseau déclaré et estimé':'Fuseaux différents · voyage ou réglage possible','info')
+    const lang=language.split('-')[0].toLowerCase()
+    if(lang)put(55,languages.includes(lang)?'Langue principale référencée pour la région':'Langue absente de cette liste régionale · indice non probant','info')
+  }catch{put(54,'Fuseau non comparable','unknown')}
+}
 async function scanNetwork(put,expected){
   const rtc=typeof RTCPeerConnection==='function'
   put(7,rtc?'API disponible':'API absente',rtc?'visible':'absent')
@@ -1490,19 +1514,7 @@ async function scanNetwork(put,expected){
     put(family===4?1:2,'Frontal sur la boucle locale · adresse publique inconnue','skip')
   }else if(address){
     put(family===4?1:2,address,'visible')
-    if(data.network){
-      const {asn,operator,region,zone,type,languages,source,date}=data.network
-      const origin=' · estimation '+source+' ('+date+')'
-      put(12,'AS'+asn+' · '+operator+origin,'info')
-      put(13,region+' · '+zone+origin,'info')
-      put(14,type+origin,'info')
-      try{
-        const match=new Intl.DateTimeFormat().resolvedOptions().timeZone===zone
-        put(54,match?'Même fuseau déclaré et estimé':'Fuseaux différents · voyage ou réglage possible','info')
-        const lang=navigator.language.split('-')[0].toLowerCase()
-        if(lang)put(55,languages.includes(lang)?'Langue principale référencée pour la région':'Langue absente de cette liste régionale · indice non probant','info')
-      }catch{put(54,'Fuseau non comparable','unknown')}
-    }
+    if(data.network)reportRegion(put,data.network,new Intl.DateTimeFormat().resolvedOptions().timeZone,navigator.language)
     if(expected){
       const normalize=x=>x.includes(':')?new URL('http://['+x+']/').hostname:x
       try{
@@ -1691,8 +1703,14 @@ for(let i=0;i<32;i++){
 }
 $('mode').textContent=backend?'Sonde serveur':'Analyse locale'
 $('online').hidden=!backend
-const localMode=backend&&['http:','https:'].includes(location.protocol)&&['127.0.0.1','localhost'].includes(location.hostname)
-$('partitionOption').hidden=$('extended').hidden=!localMode
+const localMode=backend&&document.body.dataset.hosted!=='yes'&&['http:','https:'].includes(location.protocol)&&['127.0.0.1','localhost'].includes(location.hostname)
+const secondSite=localMode?location.protocol+'//'+(location.hostname==='localhost'?'127.0.0.1':'localhost')+':'+location.port:document.body.dataset.peer
+$('partitionOption').hidden=!secondSite
+$('extended').hidden=!backend
+if(secondSite&&!localMode){
+  $('partitionOption').lastChild.textContent=' Comparer le stockage avec '+secondSite+' dans une fenêtre temporaire.'
+  $('extended').querySelector('small').append(' Le site témoin '+secondSite+' recevra également une requête.')
+}
 $('ipField').hidden=localMode
 $('full').onchange=()=>{
   for(const name of ['ice','partition','persist'])$(name).checked=$('full').checked
@@ -1736,8 +1754,9 @@ function render(){
       d.id='c'+x.id
       d.open=expanded.includes(d.id)
       const sensitive=v&&x.id<=2&&v.state==='visible'
-      s.append(el('span',x.name),el('span',sensitive&&!showIP?'Adresse masquée':v?.value??x.mode,'value'),el('em',v?labels[v.state]:x.priority,v?.state))
+      s.append(el('span',x.name),el('span',sensitive&&!showIP?'Adresse masquée':v?.value??x.mode,'value'),el('em',v?.proof?'Labo seul':v?labels[v.state]:x.priority,v?.proof?'labOnly':v?.state))
       d.append(s)
+      if(v?.proof)d.append(el('p','Laboratoire uniquement · '+v.proof,'proofNote'))
       if(changed.has(x.id))d.append(el('p','Changement · '+labels[base[x.id].state]+' → '+labels[v.state]+(base[x.id].state===v.state?' (valeur différente)':'')))
       if(changed.has(x.id)&&x.id>2&&base[x.id].value!==undefined)
         d.append(el('p','Première analyse · '+base[x.id].value))
@@ -1766,7 +1785,7 @@ function summary(){
     reasons.get(row.value).push(name)
   }
   $('limits').hidden=!reasons.size
-  $('limitTitle').textContent='Pourquoi certains contrôles sont-ils non testés ?'
+  $('limitTitle').textContent='Quelles mesures manquent pour ma connexion ?'
   $('reasons').replaceChildren()
   for(const [reason,names] of reasons){
     const entry=el('details')
@@ -1806,7 +1825,7 @@ function summary(){
     if(state==='diff'&&!base)continue
     const n=state==='diff'?changed.size:Object.values(current).filter(x=>x.state===state).length
     $('filter').add(new Option(title,state))
-    const b=el('button',title+' · '+n,state)
+    const b=el('button',(state==='skip'&&!$('proof').hidden?'Sans mesure réelle':title)+' · '+n,state)
     b.onclick=()=>{$('filter').value=$('filter').value===state?'':state;render()}
     $('counts').append(b)
   }
@@ -1852,16 +1871,20 @@ async function scan(){
       return
     }
   }
+  $('proof').hidden=true
   $('lab').hidden=true
   $('status').textContent='Analyse en cours…'
   $('ice').disabled=$('persist').disabled=true
   for(const id of ['run','reset','import','ip','partition','full'])$(id).disabled=true
   try{
     const results={}
+    const evidence={}
+    const extended=backend&&$('ice').checked&&(!secondSite||$('partition').checked)
     let done=false
-    const put=(id,value,state)=>{if(!done&&valid(state))results[id]={value:String(value),state}}
+    const put=(id,value,state)=>{if(!done&&valid(state))results[id]={value:String(value),state,unconfirmed:value==='Erreur ou délai dépassé'}}
     let timer
     const tasks=[repeatBrowser,scanMedia,scanStorage,scanNetwork,scanOptions,localChannel,...(backend?[scanProbes,scanPartition]:[])].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
+    if(extended)tasks.push(checkControls(evidence))
     await Promise.race([Promise.allSettled(tasks),new Promise(resolve=>{timer=setTimeout(resolve,9000)})])
     clearTimeout(timer)
     for(const {id} of catalogue)if(!results[id]){
@@ -1869,9 +1892,9 @@ async function scan(){
         put(id,'Erreur ou délai dépassé','unknown')
       else put(id,skipped(id),'skip')
     }
-    const localWitness=localMode?location.protocol+'//'+(location.hostname==='localhost'?'127.0.0.1':'localhost')+':'+location.port+'/partition':''
+    const localWitness=secondSite?secondSite+'/partition':''
     const external=performance.getEntriesByType('resource').filter(e=>/^https?:/.test(e.name)&&new URL(e.name).origin!==location.origin&&e.name.split('#')[0]!==localWitness)
-    put(125,external.length+' ressource(s) tierce(s) dans Resource Timing',external.length?'visible':'info')
+    put(125,external.length+' ressource(s) tierce(s) hors témoin de stockage dans Resource Timing',external.length?'visible':'info')
     const report=reduced(results)
     const clean=report.states.length===127&&report.states.every(valid)&&Object.keys(report).join(',')==='version,states'
     put(126,clean?'Structure vérifiée · version et 127 états uniquement':'Structure non vérifiée',clean?'info':'unknown')
@@ -1898,12 +1921,13 @@ async function scan(){
     put(122,'Calcul en cours','info')
     put(122,(127-countState('skip')-countState('unknown'))+' interprétables · '+countState('unknown')+' incertains · '+countState('skip')+' non exécutés','info')
     done=true
+    if(extended)showProof(results,evidence)
     current=results
     showIP=false
     $('search').value=$('filter').value=''
     summary()
     render()
-    $('status').textContent='Sur 127 contrôles · '+results[122].value
+    $('status').textContent=extended?$('proofTitle').textContent+' · voir la répartition ci-dessous':'Sur 127 contrôles · '+results[122].value
     $('run').textContent='Relancer l’analyse ↗'
   }catch{
     $('status').textContent='Analyse interrompue. Aucun résultat de protection ne peut être déduit.'
@@ -1925,6 +1949,9 @@ $('reset').onclick=()=>{
   $('reasons').replaceChildren()
   $('full').checked=$('ice').checked=$('persist').checked=$('partition').checked=false
   $('labResults').replaceChildren()
+  $('trace').replaceChildren()
+  $('proof').hidden=true
+  $('proofTitle').textContent=$('breakdown').textContent=''
   if(backend)clearWitness()
   $('delta').textContent=''
   $('filter').length=2

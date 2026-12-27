@@ -24,7 +24,7 @@ La mesure décrit le **profil temporaire**. Pour examiner ses extensions et ses 
 
 ## Diagnostic local approfondi
 
-Lancer `node server.mjs`, puis ouvrir <http://127.0.0.1:8787>. Si le port est déjà utilisé, définir PORT sur un port libre. Le logiciel démarre sans frontal, sans élévation de privilèges et sans service public. Choisir **Analyse locale approfondie** puis lancer le diagnostic. Ce choix active volontairement les tests suivants.
+Lancer `node server.mjs`, puis ouvrir <http://127.0.0.1:8787>. Si le port est déjà utilisé, définir PORT sur un port libre. Le logiciel démarre sans frontal, sans élévation de privilèges et sans service public. Choisir **Analyse approfondie avec vérification en laboratoire** puis lancer le diagnostic. Ce choix active volontairement les tests suivants.
 
 - Deux pairs WebRTC du même onglet tentent de transmettre un message. La livraison et le protocole de la paire sélectionnée sont vérifiés séparément. Le navigateur peut émettre du trafic sur le réseau local.
 - Une fenêtre temporaire et un cadre intégré comparent la visibilité d’un témoin de stockage sous les deux noms de la machine. Le blocage des fenêtres ou le refus du stockage rend le résultat incertain.
@@ -66,6 +66,29 @@ Le premier passage répète 35 mesures du navigateur pour vérifier leur stabili
 | Double pile Internet forcée, DNS public faisant autorité, STUN distant, UDP Internet, paramètres fins TCP | Ces vérifications restent hors couverture. Les expériences en boucle locale ne permettent pas de les établir. |
 
 Pour le classement réseau, définir NETWORKS_FILE sur un fichier JSON local conforme à [cet exemple fictif](networks.example.json). La table est limitée à 4 096 préfixes IPv4 ou IPv6 et chargée au démarrage. La règle la plus précise l’emporte. N’utiliser que des données datées dont la redistribution est permise. Les champs descriptifs de la règle correspondante seront envoyés au navigateur. Les écarts de langue ou de zone ne démontrent aucune fuite.
+
+## Vérifier les 127 entrées
+
+Le mode approfondi exécute les mesures navigateur et complète les contrôles sans observation directe par des essais fonctionnels documentés. Pour la couverture complète, utiliser Node.js 22, OpenSSL, les boucles IPv4 et IPv6, un navigateur autorisant la fenêtre de comparaison et le cookie volontaire. Le fichier autonome ne peut pas ouvrir les sockets nécessaires.
+
+| Signal | Essai complémentaire | Limite |
+|---|---|---|
+| IPv4, IPv6 et choix de famille | Deux écouteurs sur le même port de boucle locale. Le client Node reçoit les deux destinations, IPv6 en premier. | Ne démontre pas la famille choisie sur Internet. |
+| Résolveur et types DNS | Un répondeur observe la source et compte les deux types de requête de dektes.test. | Aucun DNS public du visiteur n’est déduit. |
+| Adresse STUN | Un client Node vérifie une réponse Binding sur un port UDP éphémère. | Le trajet WebRTC public reste inconnu. |
+| AS, région, réseau, langue et fuseau | Adresse documentaire 192.0.2.9 et règle fictive, essais de concordance et de divergence. | Aucune attribution de ces données au visiteur. |
+| TCP, TLS et adresse attendue | Connexion entre sockets de test, certificat temporaire, validation de la source reçue. | Ne décrit pas les paquets de la liaison externe. |
+| Seconde visite et comparabilité | Un second document lit le témoin volontaire et compare deux paramètres dans le même onglet. | Relancer pour vérifier la réapparition entre visites. |
+
+Le détail **Labo seul** est indépendant de l’état observé. L’export v1 garde la valeur skip en l’absence d’observation réelle. Un échec du témoin ne valide pas le contrôle. Le compteur de lancements inclut les essais indéterminés et ne constitue pas un score de confidentialité.
+
+### Second site de stockage en hébergement
+
+Définir PUBLIC_ORIGIN et PARTITION_ORIGIN avec deux origines HTTPS sur des sites enregistrables distincts que vous exploitez. Un sous-domaine du même site ne suffit pas. Le frontal doit transmettre les deux noms en conservant Host. Le second nom sert uniquement /partition. Le navigateur affiche la destination avant le lancement. Le site secondaire verra les métadonnées ordinaires de connexion. Sans configuration, cette mesure reste indisponible sur le serveur distant. En local, localhost et 127.0.0.1 sont sélectionnés automatiquement.
+
+Le serveur conserve les vérifications de laboratoire en mémoire pour 15 à 60 secondes selon la première requête. En mode hébergé, elles décrivent la machine du serveur. Aucun hôte cible n’est accepté en paramètre.
+
+Pour reproduire la configuration hébergée de test sous Mint sans accès public, utiliser `HOSTED=1 CERTUTIL="$(command -v certutil)" bash tests/mint.sh`. Le profil jetable contacte les deux noms locaux par HTTPS. La vérification inclut aussi la perte du serveur.
 
 ## Validation continue
 

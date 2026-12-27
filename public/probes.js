@@ -80,7 +80,7 @@ async function localTests(){
 }
 function scanPartition(put){
   if(!$('partition').checked||$('partitionOption').hidden)return
-  const other=location.protocol+'//'+(location.hostname==='localhost'?'127.0.0.1':'localhost')+':'+location.port
+  const other=secondSite
   const token=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
   const url=other+'/partition#'+token
   return new Promise(resolve=>{
@@ -107,11 +107,76 @@ function scanPartition(put){
         frame.src=url
         document.body.append(frame)
       }else if(frame.contentWindow&&e.source===frame.contentWindow){
-        if(e.data.state==='split')finish('Deux espaces distincts vérifiés entre localhost et 127.0.0.1','info')
+        if(e.data.state==='split')finish('Deux espaces distincts vérifiés entre les deux contextes','info')
         else if(e.data.state==='shared')finish('Même témoin lisible dans les deux contextes locaux','visible')
         else finish('Stockage intégré inaccessible')
       }
     }
     window.addEventListener('message',onMessage)
   })
+}
+
+// An independent document reads the fixed test cookie and browser context.
+// No personal values are sent to the server or persisted here.
+async function secondDocument(evidence){
+  const frame=document.createElement('iframe')
+  frame.hidden=true
+  frame.setAttribute('sandbox','allow-same-origin')
+  frame.src='/probe/css'
+  let timer
+  try{
+    await new Promise((resolve,reject)=>{
+      timer=setTimeout(reject,2600)
+      frame.onload=resolve
+      document.body.append(frame)
+    })
+    const win=frame.contentWindow
+    if(win.location.pathname!=='/probe/css')return
+    if(win.navigator.userAgent===navigator.userAgent&&win.devicePixelRatio===devicePixelRatio)
+      evidence[120]='Agent et densité comparés dans un second document du même onglet. Aucune autre session vérifiée.'
+    if(win.document.cookie.split(';').some(x=>x.trim()==='dektes_visit=test'))
+      evidence[113]='Témoin relu dans un autre document de la même session. Sa persistance après fermeture reste à vérifier.'
+  }finally{clearTimeout(timer);frame.remove()}
+}
+async function checkControls(evidence){
+  await Promise.allSettled([secondDocument(evidence),(async()=>{
+    const r=await fetch('/api/controls',{credentials:'omit',cache:'no-store',redirect:'error',headers:{'X-Dektes':'1'},signal:AbortSignal.timeout(4900)})
+    if(!r.ok)return
+    const {evidence:tests,reference}=await r.json()
+    for(const id of [1,2,3,4,5,6,10,11,12,13,14,26,27,31,124]){
+      if(typeof tests[id]==='string'&&tests[id].length)evidence[id]=tests[id]
+    }
+    if(!reference||!evidence[13])return
+    const match={},different={}
+    reportRegion((id,value)=>match[id]=value,reference,'Europe/Paris','fr-FR')
+    reportRegion((id,value)=>different[id]=value,reference,'UTC','de-DE')
+    if(match[54]?.startsWith('Même')&&different[54]?.startsWith('Fuseaux différents'))evidence[54]='Exemple fictif · Paris et UTC distingués par le comparateur.'
+    if(match[55]?.startsWith('Langue principale')&&different[55]?.startsWith('Langue absente'))evidence[55]='Exemple fictif · langue présente et langue absente distinguées par le comparateur.'
+  })()])
+}
+
+function showProof(results,evidence){
+  const trace=$('trace')
+  trace.replaceChildren()
+  const missing=[]
+  let lab=0,uncertain=0,measured=0
+  for(const {id,name} of catalogue){
+    const row=results[id]
+    if(row.state==='unknown'){
+      if(row.unconfirmed)missing.push(id)
+      else uncertain++
+      continue
+    }
+    if(row.state!=='skip'){measured++;continue}
+    if(!evidence[id]){missing.push(id);continue}
+    row.proof=evidence[id]
+    lab++
+    const line=el('div')
+    line.append(el('b',id+' · '+name),el('p',row.proof))
+    trace.append(line)
+  }
+  $('proof').hidden=false
+  $('trace').parentElement.hidden=!lab
+  $('proofTitle').textContent=(measured+lab+uncertain)+' / '+catalogue.length+' contrôles lancés'
+  $('breakdown').textContent=measured+' résultats interprétables · '+uncertain+' tentatives indéterminées · '+lab+' essais de laboratoire uniquement. Ces essais ne mesurent pas votre sortie Internet.'+(missing.length?' Sans preuve de lancement · '+missing.join(', '):'')
 }
