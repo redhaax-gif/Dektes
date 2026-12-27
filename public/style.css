@@ -73,3 +73,9 @@ summary small{font-size:11px;text-align:right}
 #findings:not(:empty){border-left:3px solid #c57d2a;background:#fff0d9;margin-bottom:16px}
 #findings button{text-align:left}
 .item p{overflow-wrap:anywhere}
+#route label{display:block;max-width:620px;margin:6px 0}
+#route summary{width:fit-content;padding:6px 0}
+#route summary:after{color:var(--gold)}
+#limits{margin-bottom:14px;border-bottom:1px solid var(--rule)}
+#reasons summary{font-size:14px;padding:8px;justify-content:space-between}
+#reasons p{font-size:14px;margin:0 12px 12px;color:var(--muted)}

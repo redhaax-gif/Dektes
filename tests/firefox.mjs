@@ -56,6 +56,15 @@ try{
     }
     await run('scan()')
     console.log(url.split(':')[0],await run("$('status').textContent"),await run("JSON.stringify(Object.keys(current).filter(i=>current[i].value==='Erreur ou délai dépassé'))"))
+    const states=JSON.parse(await run("JSON.stringify(catalogue.map(x=>current[x.id].state))"))
+    console.log('Non exécutés',states.flatMap((s,i)=>s==='skip'?[i+1]:[]).join(','))
+    console.log('Incertains',states.flatMap((s,i)=>s==='unknown'?[i+1]:[]).join(','))
+    if(http){
+      for(const [id,allowed] of [[22,['visible','absent']],[70,['visible']],[116,['info']],[118,['info']]]){
+        assert.ok(allowed.includes(states[id-1]),'Contrôle '+id+' · '+await run('current['+id+'].value'))
+      }
+    }
+    assert.equal(states.length,127)
     assert.equal(await run("current[33].state"),'visible')
     assert.equal(await run("current[15].state"),http?'visible':'skip')
     assert.equal(await run("current[125].value.startsWith('0 ')"),true)
@@ -72,7 +81,11 @@ try{
     await run("$('search').value='ecran';render()")
     assert.equal(await run("document.querySelectorAll('.item').length>0 && document.querySelectorAll('.item').length<127"),true)
     await send('browsingContext.setViewport',{context,viewport:{width:950,height:750}})
+    await run("$('ice').checked=true;if(backend)$('persist').checked=true")
     await run('scan()')
+    assert.equal(await run("[8,9].every(id=>current[id].state!=='skip')"),true)
+    if(http)assert.equal(await run("document.cookie.includes('dektes_visit=test')"),true)
+    await run("$('ice').checked=false")
     assert.equal(await run('changed.has(58)'),true)
     await run("$('filter').value='diff';render()")
     assert.equal(await run("document.querySelectorAll('.item').length===changed.size"),true)
@@ -98,6 +111,11 @@ try{
     assert.equal(await run('base[33].value===undefined'),true)
     assert.equal(await run("current[120].value.includes('États seuls')"),true)
     if(http){
+      await run("$('persist').checked=true;scan()")
+      await send('browsingContext.reload',{context,wait:'complete'})
+      await run('scan()')
+      assert.equal(await run("current[113].state"),'info')
+      assert.equal(await run("document.cookie.includes('dektes_visit')"),false)
       await new Promise(resolve=>app.close(resolve))
       await run('scan()')
       assert.equal(await run("current[15].state"),'unknown')

@@ -68,3 +68,23 @@ test('100 requêtes concurrentes sans mélange des réponses',async()=>{
     assert.equal(JSON.parse(r.body).headers['user-agent'],'client-'+i)
   }))
 })
+test('balise vide liée à une vérification préalable, sans rejeu',async()=>{
+  const path='/probe/send/'+'f'.repeat(32)
+  const receipt=path.replace('send','receipt')
+  const h={'sec-fetch-site':'same-origin',origin:'null','content-length':'0'}
+  assert.equal((await query(path,h,'POST')).status,403)
+  assert.equal((await query(receipt,h)).status,403)
+  assert.equal((await query(receipt,{...h,...probe})).status,404)
+  assert.equal((await query(path,{...h,origin:'https://example.org'},'POST')).status,403)
+  assert.equal((await query(path,{...h,'sec-fetch-site':'cross-site'},'POST')).status,403)
+  assert.equal((await query(path,h,'POST')).status,204)
+  assert.equal((await query(path,h,'POST')).status,403)
+  assert.equal((await query(receipt,{...h,...probe})).status,204)
+})
+test('frontal HTTPS et demande de préférence',async()=>{
+  const r=await query(api,{...probe,host:'scan.example','x-dektes-cipher':'TLS_AES_256_GCM_SHA384'},'GET',hosted)
+  assert.equal(JSON.parse(r.body).cipher,'TLS_AES_256_GCM_SHA384')
+  assert.equal(r.headers['accept-ch'],'Sec-CH-Prefers-Color-Scheme')
+  const response=await query('/probe/hints',{...probe,'sec-ch-prefers-color-scheme':'dark'})
+  assert.deepEqual(JSON.parse(response.body),{color:true})
+})

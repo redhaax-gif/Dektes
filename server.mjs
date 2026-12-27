@@ -1,3 +1,4 @@
+import {fixtures} from './probes.mjs'
 import {createServer} from 'node:http'
 import {isIP} from 'node:net'
 import {fileURLToPath} from 'node:url'
@@ -5,6 +6,7 @@ import {build} from './build.mjs'
 
 export function application(origin=''){
   if(origin && (!origin.startsWith('https://') || new URL(origin).origin!==origin)) throw Error('PUBLIC_ORIGIN doit être une origine HTTPS sans barre finale')
+  const probe=fixtures()
   const page=build(true)
   return createServer((req,res)=>{
     const h=req.headers
@@ -17,6 +19,7 @@ export function application(origin=''){
     res.setHeader('Cross-Origin-Resource-Policy','same-origin')
     const fail=status=>{res.writeHead(status);res.end()}
     if(!allowed)return fail(403)
+    if(probe(req,res,origin||'http://'+host))return
     if(req.method!=='GET')return fail(405)
     if(req.url==='/'||req.url==='/index.html'){
       res.setHeader('Content-Type','text/html; charset=utf-8')
@@ -29,12 +32,14 @@ export function application(origin=''){
     const address=origin && isIP(h['x-dektes-ip']) ? h['x-dektes-ip'] : null
     const conn=h['x-dektes-proto']
     const tls=h['x-dektes-tls']
+    const cipher=h['x-dektes-cipher']
+    res.setHeader('Accept-CH','Sec-CH-Prefers-Color-Scheme')
     const headers={}
     for(const key of ['user-agent','accept-language','accept','accept-encoding','sec-fetch-mode','sec-fetch-site','sec-ch-ua','sec-ch-ua-platform','sec-ch-ua-mobile','sec-gpc','dnt']){
       if(h[key])headers[key]=h[key].slice(0,512)
     }
     res.setHeader('Content-Type','application/json')
-    res.end(JSON.stringify({headers,address,family:isIP(address),referrer:!!h.referer,
+    res.end(JSON.stringify({headers,cipher:origin&&/^TLS_[A-Z0-9_]{3,90}$/.test(cipher)?cipher:null,address,family:isIP(address),referrer:!!h.referer,
       proxy:!!(h.forwarded||h['x-forwarded-for']||h.via),
       protocol:origin ? (/^HTTP\/[123](\.\d)?$/.test(conn)?conn:null) : 'HTTP/'+req.httpVersion,
       tls:origin && /^(tls)?1\.[23]$/i.test(tls)?tls:null}))

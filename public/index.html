@@ -18,12 +18,17 @@
 <p id="intro">Examinez les informations accessibles à une page web, puis comparez deux configurations. Les résultats restent dans cet onglet.</p>
 <button id="run">Lancer l’analyse <b>↗</b></button>
 <button id="import">Importer une référence</button><input id="file" type="file" accept=".json" hidden>
-<details id="route" hidden><summary>Vérifier une IP de sortie attendue</summary><input id="ip" placeholder="IPv4 ou IPv6" aria-label="Adresse attendue" autocomplete="off"> Comparaison locale</details>
+<details id="route"><summary>Options de diagnostic</summary>
+<label><input type="checkbox" id="ice"> Tester WebRTC localement, sans serveur STUN. Peut provoquer du trafic sur le réseau local.</label>
+<div id="online" hidden>
+<label><input type="checkbox" id="persist"> Déposer un témoin fixe de 15 minutes pour une seconde visite.</label>
+<input id="ip" placeholder="IPv4 ou IPv6" aria-label="Adresse attendue" autocomplete="off"> Comparaison locale</div></details>
 <div id="status" role="status"></div>
 </section>
 <noscript>Activez JavaScript pour lancer une analyse.</noscript>
 <section id="balance" hidden>
 <div id="findings"></div>
+<details id="limits"><summary id="limitTitle"></summary><div id="reasons"></div></details>
 <div id="counts"></div>
 <p id="delta"></p>
 <button id="save">Exporter les états (.json)</button><button id="reset">Effacer le bilan</button>

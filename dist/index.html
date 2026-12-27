@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; worker-src blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Dektès — Diagnostic de confidentialité</title>
 <link rel="icon" href="data:,">
@@ -80,6 +80,12 @@ summary small{font-size:11px;text-align:right}
 #findings:not(:empty){border-left:3px solid #c57d2a;background:#fff0d9;margin-bottom:16px}
 #findings button{text-align:left}
 .item p{overflow-wrap:anywhere}
+#route label{display:block;max-width:620px;margin:6px 0}
+#route summary{width:fit-content;padding:6px 0}
+#route summary:after{color:var(--gold)}
+#limits{margin-bottom:14px;border-bottom:1px solid var(--rule)}
+#reasons summary{font-size:14px;padding:8px;justify-content:space-between}
+#reasons p{font-size:14px;margin:0 12px 12px;color:var(--muted)}
 </style>
 <body>
 <header><div class="wrap bar">
@@ -93,12 +99,17 @@ summary small{font-size:11px;text-align:right}
 <p id="intro">Examinez les informations accessibles à une page web, puis comparez deux configurations. Les résultats restent dans cet onglet.</p>
 <button id="run">Lancer l’analyse <b>↗</b></button>
 <button id="import">Importer une référence</button><input id="file" type="file" accept=".json" hidden>
-<details id="route" hidden><summary>Vérifier une IP de sortie attendue</summary><input id="ip" placeholder="IPv4 ou IPv6" aria-label="Adresse attendue" autocomplete="off"> Comparaison locale</details>
+<details id="route"><summary>Options de diagnostic</summary>
+<label><input type="checkbox" id="ice"> Tester WebRTC localement, sans serveur STUN. Peut provoquer du trafic sur le réseau local.</label>
+<div id="online" hidden>
+<label><input type="checkbox" id="persist"> Déposer un témoin fixe de 15 minutes pour une seconde visite.</label>
+<input id="ip" placeholder="IPv4 ou IPv6" aria-label="Adresse attendue" autocomplete="off"> Comparaison locale</div></details>
 <div id="status" role="status"></div>
 </section>
 <noscript>Activez JavaScript pour lancer une analyse.</noscript>
 <section id="balance" hidden>
 <div id="findings"></div>
+<details id="limits"><summary id="limitTitle"></summary><div id="reasons"></div></details>
 <div id="counts"></div>
 <p id="delta"></p>
 <button id="save">Exporter les états (.json)</button><button id="reset">Effacer le bilan</button>
@@ -161,23 +172,9 @@ summary small{font-size:11px;text-align:right}
     }
   }
 
-  function detectUaFamily(ua) {
-    if (/Firefox\//i.test(ua)) return 'Firefox';
-    if (/Edg\//i.test(ua)) return 'Chromium/Edge';
-    if (/Chrome\//i.test(ua) || /Chromium\//i.test(ua)) return 'Chromium';
-    if (/Safari\//i.test(ua)) return 'WebKit';
-    return 'Autre';
-  }
-
-  function detectOsFamily(raw) {
-    var s = String(raw || '').toLowerCase();
-    if (!s) return '';
-    if (s.indexOf('android') !== -1) return 'Android';
-    if (s.indexOf('iphone') !== -1 || s.indexOf('ipad') !== -1 || s.indexOf('ios') !== -1) return 'iOS';
-    if (s.indexOf('win') !== -1) return 'Windows';
-    if (s.indexOf('mac') !== -1) return 'macOS';
-    if (s.indexOf('linux') !== -1 || s.indexOf('x11') !== -1) return 'Linux';
-    return 'Autre';
+  function truncate(str, maxLen) {
+    if (str.length <= maxLen) return str;
+    return str.slice(0, maxLen - 1) + '…';
   }
 
   function formatUtcOffset(offsetMin) {
@@ -205,6 +202,7 @@ summary small{font-size:11px;text-align:right}
         'self.onmessage = function () {' +
         '  try {' +
         '    self.postMessage({' +
+        '      ua: String(navigator.userAgent || ""),' +
         '      lang: String(navigator.language || ""),' +
         '      cores: typeof navigator.hardwareConcurrency === "number" ? navigator.hardwareConcurrency : null,' +
         '      tz: new Date().getTimezoneOffset()' +
@@ -251,21 +249,23 @@ summary small{font-size:11px;text-align:right}
           return;
         }
         var diffs = [];
+        var mainUa = String(navigator.userAgent || '');
         var mainLang = String(navigator.language || '');
         var mainCores = typeof navigator.hardwareConcurrency === 'number' ? navigator.hardwareConcurrency : null;
         var mainTz = new Date().getTimezoneOffset();
+        if (d.ua !== mainUa) diffs.push('UA');
         if (d.lang !== mainLang) diffs.push('langue');
         if (d.cores !== mainCores) diffs.push('cœurs');
         if (d.tz !== mainTz) diffs.push('fuseau');
         if (diffs.length === 0) {
-          finish({ value: 'Actifs, cohérents avec la page', state: 'info' });
+          finish({ value: 'Actifs, cohérents (UA, langue, cœurs, fuseau)', state: 'info' });
         } else {
           finish({ value: 'Écart détecté (' + diffs.join(', ') + ')', state: 'visible' });
         }
       };
 
       worker.onerror = function () {
-        finish({ value: 'Worker indisponible', state: 'unknown' });
+        finish({ value: 'Erreur ou blocage worker', state: 'unknown' });
       };
 
       try {
@@ -287,8 +287,7 @@ summary small{font-size:11px;text-align:right}
     safePut(put, 33, function () {
       var ua = typeof navigator.userAgent === 'string' ? navigator.userAgent.trim() : '';
       if (!ua) return { value: 'Vide ou masqué', state: 'absent' };
-      var fam = detectUaFamily(ua);
-      return { value: fam + ' · ' + ua, state: 'visible' };
+      return { value: truncate(ua, 140), state: 'visible' };
     });
 
     // 34: Plateforme et famille du système
@@ -298,9 +297,11 @@ summary small{font-size:11px;text-align:right}
         navigator.userAgentData && typeof navigator.userAgentData.platform === 'string'
           ? navigator.userAgentData.platform.trim()
           : '';
-      var fam = detectOsFamily(chPlat || plat || navigator.userAgent);
       if (!plat && !chPlat) return { value: 'Non déclarée', state: 'absent' };
-      return { value: fam || 'Déclarée', state: 'visible' };
+      if (plat && chPlat && plat.toLowerCase() !== chPlat.toLowerCase()) {
+        return { value: plat + ' (Client Hints : ' + chPlat + ')', state: 'visible' };
+      }
+      return { value: plat || chPlat, state: 'visible' };
     });
 
     // 35: Fournisseur et version
@@ -309,38 +310,46 @@ summary small{font-size:11px;text-align:right}
       var appVer = typeof navigator.appVersion === 'string' ? navigator.appVersion.trim() : '';
       if (!vendor && !appVer) return { value: 'Non exposés', state: 'absent' };
       var hasMinor = /\d+\.\d+\.\d+/.test(appVer);
-      if (vendor && hasMinor) return { value: 'Fournisseur et version détaillés', state: 'visible' };
-      if (vendor || hasMinor) return { value: 'Détails partiels lisibles', state: 'visible' };
-      return { value: 'Générique / réduit', state: 'info' };
+      var vendorTxt = vendor ? 'Fournisseur : ' + truncate(vendor, 40) : 'Fournisseur vide';
+      var verTxt = hasMinor ? 'version détaillée' : 'version générique';
+      return {
+        value: vendorTxt + ' ; ' + verTxt,
+        state: vendor || hasMinor ? 'visible' : 'info'
+      };
     });
 
     // 36: Marques et plateforme Client Hints
     safePut(put, 36, function () {
       var uad = navigator.userAgentData;
       if (!uad) return { value: 'API absente', state: 'absent' };
-      var count = Array.isArray(uad.brands) ? uad.brands.length : 0;
-      var mob = typeof uad.mobile === 'boolean' ? (uad.mobile ? 'oui' : 'non') : 'inconnu';
-      var hasPlat = typeof uad.platform === 'string' && uad.platform.trim().length > 0;
+      var brands = Array.isArray(uad.brands)
+        ? uad.brands
+            .filter(function (b) { return b && b.brand && !/Not[^a-z]*Brand/i.test(b.brand); })
+            .map(function (b) { return b.brand + (b.version ? ' ' + b.version : ''); })
+        : [];
+      var mob = typeof uad.mobile === 'boolean' ? (uad.mobile ? 'mobile : oui' : 'mobile : non') : 'mobile : inconnu';
+      var plat = typeof uad.platform === 'string' && uad.platform.trim() ? uad.platform.trim() : 'plateforme vide';
+      var brandTxt = brands.length > 0 ? brands.slice(0, 3).join(', ') : 'aucune marque';
       return {
-        value: count + ' marque(s), plateforme : ' + (hasPlat ? 'oui' : 'non') + ', mobile : ' + mob,
-        state: count > 0 || hasPlat ? 'visible' : 'info'
+        value: brandTxt + ' ; ' + plat + ' ; ' + mob,
+        state: brands.length > 0 || plat !== 'plateforme vide' ? 'visible' : 'info'
       };
     });
 
-    // 37: Architecture et modèle
+    // 37: Architecture et modèle (sans enregistrer le nom du terminal)
     await safePutAsync(put, 37, async function () {
       var uad = navigator.userAgentData;
       if (!uad || typeof uad.getHighEntropyValues !== 'function') {
         return { value: 'API absente', state: 'absent' };
       }
       var data = await uad.getHighEntropyValues(['architecture', 'bitness', 'model', 'platformVersion']);
-      var cats = [];
-      if (data && data.architecture) cats.push('architecture');
-      if (data && data.bitness) cats.push('bits');
-      if (data && data.model) cats.push('modèle');
-      if (data && data.platformVersion) cats.push('version OS');
-      if (cats.length === 0) return { value: 'Aucune catégorie détaillée', state: 'info' };
-      return { value: 'Lisibles : ' + cats.join(', '), state: 'visible' };
+      var parts = [];
+      if (data && data.architecture) parts.push('arch. ' + data.architecture);
+      if (data && data.bitness) parts.push(data.bitness + ' bits');
+      if (data && data.model) parts.push('modèle exposé');
+      if (data && data.platformVersion) parts.push('version OS exposée');
+      if (parts.length === 0) return { value: 'Aucune catégorie détaillée', state: 'info' };
+      return { value: parts.join(', '), state: 'visible' };
     });
 
     // 38: Processeurs logiques
@@ -349,7 +358,7 @@ summary small{font-size:11px;text-align:right}
       if (typeof n !== 'number' || !isFinite(n) || n <= 0) {
         return { value: 'API absente', state: 'absent' };
       }
-      return { value: Math.round(n) + ' cœurs (plafonnement possible)', state: 'visible' };
+      return { value: Math.round(n) + ' cœurs logiques (plafonnement possible)', state: 'visible' };
     });
 
     // 39: Mémoire déclarée
@@ -366,7 +375,10 @@ summary small{font-size:11px;text-align:right}
       if (typeof navigator.pdfViewerEnabled !== 'boolean') {
         return { value: 'API absente', state: 'absent' };
       }
-      return { value: navigator.pdfViewerEnabled ? 'Déclaré actif' : 'Déclaré inactif', state: 'info' };
+      return {
+        value: navigator.pdfViewerEnabled ? 'Activé (déclaré)' : 'Désactivé (déclaré)',
+        state: 'visible'
+      };
     });
 
     // 41: Types MIME et modules déclarés
@@ -376,23 +388,24 @@ summary small{font-size:11px;text-align:right}
       if (!hasP && !hasM) return { value: 'API absente', state: 'absent' };
       var p = hasP ? navigator.plugins.length : 0;
       var m = hasM ? navigator.mimeTypes.length : 0;
+      var note = p === 5 && m === 2 ? ' (liste standardisée)' : '';
       return {
-        value: p + ' module(s), ' + m + ' type(s) MIME',
+        value: p + ' module(s), ' + m + ' type(s) MIME' + note,
         state: p > 0 || m > 0 ? 'visible' : 'info'
       };
     });
 
     // 42: Capacités HTML et CSS
     safePut(put, 42, function () {
-      var total = 5;
-      var ok = 0;
+      var supported = [];
       var cssOk = typeof CSS !== 'undefined' && typeof CSS.supports === 'function';
-      if (cssOk && CSS.supports('display', 'grid')) ok++;
-      if (cssOk && CSS.supports('selector(:has(*))')) ok++;
-      if (typeof WebAssembly === 'object') ok++;
-      if (typeof OffscreenCanvas === 'function') ok++;
-      if (typeof SharedArrayBuffer === 'function') ok++;
-      return { value: ok + '/' + total + ' familles prises en charge', state: 'info' };
+      if (cssOk && CSS.supports('display', 'grid')) supported.push('Grid');
+      if (cssOk && CSS.supports('selector(:has(*))')) supported.push(':has');
+      if (typeof WebAssembly === 'object') supported.push('Wasm');
+      if (typeof OffscreenCanvas === 'function') supported.push('OffscreenCanvas');
+      if (typeof SharedArrayBuffer === 'function') supported.push('SAB');
+      var detail = supported.length > 0 ? ' (' + supported.join(', ') + ')' : '';
+      return { value: supported.length + '/5' + detail, state: 'info' };
     });
 
     // 43: Workers
@@ -413,29 +426,37 @@ summary small{font-size:11px;text-align:right}
       var parts = [];
       if (typeof c.effectiveType === 'string' && c.effectiveType) parts.push(c.effectiveType);
       if (typeof c.downlink === 'number' && isFinite(c.downlink)) parts.push('~' + c.downlink + ' Mb/s');
+      if (typeof c.rtt === 'number' && isFinite(c.rtt)) parts.push('RTT ' + c.rtt + ' ms');
       if (typeof c.saveData === 'boolean') parts.push('éco : ' + (c.saveData ? 'oui' : 'non'));
       if (parts.length === 0) return { value: 'API présente, valeurs vides', state: 'info' };
       return { value: parts.join(', '), state: 'visible' };
     });
 
-    // 46: Précision numérique
+    // 46: Précision numérique (résolution d’horloge sans empreinte)
     safePut(put, 46, function () {
       if (typeof performance === 'undefined' || typeof performance.now !== 'function') {
         return { value: 'Horloge haute précision absente', state: 'absent' };
       }
+      var start = performance.now();
+      var prev = start;
       var minDelta = Infinity;
-      var prev = performance.now();
-      for (var i = 0; i < 64; i++) {
+      var ticks = 0;
+      for (var i = 0; i < 4000; i++) {
         var cur = performance.now();
         var d = cur - prev;
-        if (d > 0 && d < minDelta) minDelta = d;
+        if (d > 0) {
+          if (d < minDelta) minDelta = d;
+          ticks++;
+          if (ticks >= 3) break;
+        }
         prev = cur;
+        if (cur - start >= 15) break;
       }
       if (!isFinite(minDelta)) {
-        return { value: 'Horloge atténuée (pas non mesuré)', state: 'info' };
+        return { value: 'Horloge fortement atténuée (> 15 ms)', state: 'info' };
       }
       if (minDelta < 0.1) {
-        return { value: 'Horloge fine (< 0,1 ms)', state: 'visible' };
+        return { value: 'Horloge fine (~' + Number(minDelta.toFixed(3)) + ' ms)', state: 'visible' };
       }
       return { value: 'Horloge atténuée (~' + Number(minDelta.toFixed(2)) + ' ms)', state: 'info' };
     });
@@ -453,8 +474,8 @@ summary small{font-size:11px;text-align:right}
     safePut(put, 48, function () {
       var list = Array.isArray(navigator.languages) ? navigator.languages : null;
       if (!list || list.length === 0) return { value: 'Non déclarée', state: 'absent' };
-      var head = list.slice(0, 4).join(', ');
-      var suffix = list.length > 4 ? '…' : '';
+      var head = list.slice(0, 6).join(', ');
+      var suffix = list.length > 6 ? '…' : '';
       return { value: head + suffix + ' (' + list.length + ')', state: 'visible' };
     });
 
@@ -481,22 +502,33 @@ summary small{font-size:11px;text-align:right}
       var jul = new Date(2025, 6, 1).getTimezoneOffset();
       if (!isFinite(jan) || !isFinite(jul)) return { value: 'Indéterminée', state: 'unknown' };
       var diff = Math.abs(jan - jul);
-      if (diff === 0) return { value: 'Aucune variation saisonnière', state: 'info' };
-      return { value: 'Observée (écart ' + diff + ' min)', state: 'visible' };
+      if (diff === 0) {
+        return { value: 'Aucune variation (' + formatUtcOffset(jan) + ')', state: 'info' };
+      }
+      return {
+        value: 'Observée (janv. ' + formatUtcOffset(jan) + ', juil. ' + formatUtcOffset(jul) + ')',
+        state: 'visible'
+      };
     });
 
-    // 52: Convention horaire
+    // 52: Convention horaire (nécessite hour: 'numeric' pour exposer hourCycle/hour12)
     safePut(put, 52, function () {
       if (typeof Intl === 'undefined' || typeof Intl.DateTimeFormat !== 'function') {
         return { value: 'API absente', state: 'absent' };
       }
-      var opts = Intl.DateTimeFormat().resolvedOptions();
+      var fmt = Intl.DateTimeFormat(undefined, { hour: 'numeric' });
+      var opts = fmt.resolvedOptions();
       if (opts && typeof opts.hourCycle === 'string' && opts.hourCycle) {
         var label = (opts.hourCycle === 'h11' || opts.hourCycle === 'h12') ? '12 heures' : '24 heures';
         return { value: label + ' (' + opts.hourCycle + ')', state: 'visible' };
       }
       if (opts && typeof opts.hour12 === 'boolean') {
         return { value: opts.hour12 ? '12 heures' : '24 heures', state: 'visible' };
+      }
+      if (typeof fmt.formatToParts === 'function') {
+        var parts = fmt.formatToParts(new Date(2025, 0, 1, 15, 0, 0));
+        var hasDayPeriod = parts.some(function (p) { return p.type === 'dayPeriod'; });
+        return { value: hasDayPeriod ? '12 heures' : '24 heures', state: 'visible' };
       }
       return { value: 'Indéterminée', state: 'unknown' };
     });
@@ -528,9 +560,11 @@ summary small{font-size:11px;text-align:right}
       if (typeof screen === 'undefined' || typeof screen.availWidth !== 'number' || typeof screen.availHeight !== 'number') {
         return { value: 'API absente', state: 'absent' };
       }
-      var same = screen.availWidth === screen.width && screen.availHeight === screen.height;
+      var dw = typeof screen.width === 'number' ? screen.width - screen.availWidth : 0;
+      var dh = typeof screen.height === 'number' ? screen.height - screen.availHeight : 0;
+      var suffix = dw === 0 && dh === 0 ? ' (identique)' : ' (−' + dw + '×' + dh + ' px)';
       return {
-        value: screen.availWidth + ' × ' + screen.availHeight + ' px' + (same ? ' (identique)' : ' (réduit)'),
+        value: screen.availWidth + ' × ' + screen.availHeight + ' px' + suffix,
         state: 'visible'
       };
     });
@@ -545,7 +579,7 @@ summary small{font-size:11px;text-align:right}
         typeof window.outerWidth === 'number' && typeof window.outerHeight === 'number'
           ? ', ext. ' + window.outerWidth + '×' + window.outerHeight
           : '';
-      return { value: 'Int. ' + inner + outer, state: 'visible' };
+      return { value: 'Int. ' + inner + outer + ' px', state: 'visible' };
     });
 
     // 59: Densité de pixels
@@ -577,7 +611,7 @@ summary small{font-size:11px;text-align:right}
       return { value: label + angle, state: 'visible' };
     });
 
-    // 62: Plusieurs écrans
+    // 62: Plusieurs écrans (signal passif uniquement, aucune permission demandée)
     safePut(put, 62, function () {
       if (typeof screen === 'undefined' || typeof screen.isExtended !== 'boolean') {
         return { value: 'Signal non exposé', state: 'absent' };
@@ -594,7 +628,7 @@ summary small{font-size:11px;text-align:right}
       if (typeof mtp !== 'number' || !isFinite(mtp) || mtp < 0) {
         return { value: 'API absente', state: 'absent' };
       }
-      return { value: Math.round(mtp) + ' point(s) déclarés', state: 'visible' };
+      return { value: Math.round(mtp) + ' point(s) de contact', state: 'visible' };
     });
 
     // 64: Pointeur et survol
@@ -630,7 +664,8 @@ summary small{font-size:11px;text-align:right}
       }
       if (mm('(prefers-color-scheme: dark)')) return { value: 'Sombre préféré', state: 'visible' };
       if (mm('(prefers-color-scheme: light)')) return { value: 'Clair préféré', state: 'visible' };
-      return { value: 'Aucune préférence', state: 'info' };
+      if (mm('(prefers-color-scheme: no-preference)')) return { value: 'Aucune préférence', state: 'info' };
+      return { value: 'Non pris en charge', state: 'absent' };
     });
 
     // 67: Animations réduites
@@ -639,8 +674,8 @@ summary small{font-size:11px;text-align:right}
         return { value: 'API absente', state: 'absent' };
       }
       if (mm('(prefers-reduced-motion: reduce)')) return { value: 'Réduction demandée', state: 'visible' };
-      if (mm('(prefers-reduced-motion: no-preference)')) return { value: 'Standard', state: 'info' };
-      return { value: 'Non pris en charge', state: 'unknown' };
+      if (mm('(prefers-reduced-motion: no-preference)')) return { value: 'Standard (aucune réduction)', state: 'visible' };
+      return { value: 'Non pris en charge', state: 'absent' };
     });
 
     // 68: Contraste et couleurs forcées
@@ -663,12 +698,11 @@ summary small{font-size:11px;text-align:right}
           ? 'non'
           : 'non géré';
       if (contrast === 'non géré' && forced === 'non géré') {
-        return { value: 'Options non prises en charge', state: 'unknown' };
+        return { value: 'Non pris en charge', state: 'absent' };
       }
-      var exposed = (contrast !== 'standard' && contrast !== 'non géré') || forced === 'oui';
       return {
-        value: 'Contraste ' + contrast + ', couleurs forcées : ' + forced,
-        state: exposed ? 'visible' : 'info'
+        value: 'Contraste : ' + contrast + ' ; couleurs forcées : ' + forced,
+        state: 'visible'
       };
     });
 
@@ -688,12 +722,11 @@ summary small{font-size:11px;text-align:right}
           ? 'standard'
           : 'non gérée';
       if (transp === 'non gérée' && data === 'non gérée') {
-        return { value: 'Non pris en charge', state: 'unknown' };
+        return { value: 'Non pris en charge', state: 'absent' };
       }
-      var exposed = transp === 'réduite' || data === 'active';
       return {
-        value: 'Transparence ' + transp + ', éco données : ' + data,
-        state: exposed ? 'visible' : 'info'
+        value: 'Transparence : ' + transp + ' ; éco. données : ' + data,
+        state: 'visible'
       };
     });
   };
@@ -711,15 +744,40 @@ window.scanMedia = async function (put) {
     }
   }
 
+  function withTimeout(promise, ms) {
+    let timer = null;
+    const timeoutPromise = new Promise(function (_, reject) {
+      timer = setTimeout(function () {
+        const err = new Error('timeout');
+        err.code = 'TIMEOUT';
+        reject(err);
+      }, ms);
+    });
+    return Promise.race([Promise.resolve(promise), timeoutPromise]).finally(function () {
+      if (timer !== null) clearTimeout(timer);
+    });
+  }
+
+  function isDeniedError(err) {
+    return Boolean(err && (err.name === 'SecurityError' || err.name === 'NotAllowedError'));
+  }
+
   async function queryPerm(name) {
     if (!navigator.permissions || typeof navigator.permissions.query !== 'function') {
-      return null;
+      return { state: null, unsupported: true, timedOut: false };
     }
     try {
-      const res = await navigator.permissions.query({ name: name });
-      return res && typeof res.state === 'string' ? res.state : null;
-    } catch (_) {
-      return null;
+      const res = await withTimeout(navigator.permissions.query({ name: name }), 800);
+      return {
+        state: res && typeof res.state === 'string' ? res.state : null,
+        unsupported: false,
+        timedOut: false,
+      };
+    } catch (err) {
+      if (err && err.code === 'TIMEOUT') {
+        return { state: null, unsupported: false, timedOut: true };
+      }
+      return { state: null, unsupported: true, timedOut: false };
     }
   }
 
@@ -728,12 +786,13 @@ window.scanMedia = async function (put) {
   let c2dCanvas = null;
   let pixelSample = null;
   let pixelBlocked = false;
+  let pixelUnknown = false;
 
   try {
     c2dCanvas = document.createElement('canvas');
     c2dCanvas.width = 32;
     c2dCanvas.height = 32;
-    c2dCtx = c2dCanvas.getContext ? c2dCanvas.getContext('2d') : null;
+    c2dCtx = c2dCanvas && c2dCanvas.getContext ? c2dCanvas.getContext('2d') : null;
     if (!c2dCtx) {
       safePut(71, 'Contexte 2D indisponible', 'absent');
     } else {
@@ -742,9 +801,14 @@ window.scanMedia = async function (put) {
       try {
         pixelSample = c2dCtx.getImageData(4, 4, 1, 1).data;
         safePut(71, 'Dessin et lecture possibles', 'visible');
-      } catch (_) {
-        pixelBlocked = true;
-        safePut(71, 'Dessin possible, lecture indéterminée', 'unknown');
+      } catch (err) {
+        if (isDeniedError(err)) {
+          pixelBlocked = true;
+          safePut(71, 'Dessin possible, lecture bloquée', 'blocked');
+        } else {
+          pixelUnknown = true;
+          safePut(71, 'Dessin possible, lecture en échec', 'unknown');
+        }
       }
     }
   } catch (_) {
@@ -755,7 +819,9 @@ window.scanMedia = async function (put) {
     if (!c2dCtx) {
       safePut(72, 'Contexte 2D absent', 'absent');
     } else if (pixelBlocked) {
-      safePut(72, 'Lecture impossible', 'unknown');
+      safePut(72, 'Lecture refusée', 'blocked');
+    } else if (pixelUnknown) {
+      safePut(72, 'Lecture non concluante', 'unknown');
     } else if (pixelSample && pixelSample.length >= 4) {
       const exact =
         pixelSample[0] === 42 &&
@@ -766,6 +832,7 @@ window.scanMedia = async function (put) {
     } else {
       safePut(72, 'Lecture non concluante', 'unknown');
     }
+    pixelSample = null;
   } catch (_) {
     safePut(72, 'Indéterminé', 'unknown');
   }
@@ -782,8 +849,8 @@ window.scanMedia = async function (put) {
         } else {
           safePut(73, 'Export vide ou altéré', 'info');
         }
-      } catch (_) {
-        safePut(73, 'Export impossible', 'unknown');
+      } catch (err) {
+        safePut(73, isDeniedError(err) ? 'Export refusé' : 'Export en échec', isDeniedError(err) ? 'blocked' : 'unknown');
       }
       exported = '';
     }
@@ -795,7 +862,9 @@ window.scanMedia = async function (put) {
     if (!c2dCtx) {
       safePut(74, 'Contexte 2D absent', 'absent');
     } else if (pixelBlocked) {
-      safePut(74, 'Lecture impossible', 'unknown');
+      safePut(74, 'Lecture bloquée', 'blocked');
+    } else if (pixelUnknown) {
+      safePut(74, 'Lecture non concluante', 'unknown');
     } else {
       const drawSample = function () {
         const cv = document.createElement('canvas');
@@ -824,24 +893,37 @@ window.scanMedia = async function (put) {
   let gl1 = null;
   let gl2 = null;
   let gl = null;
+  let hasGlApi = false;
 
   try {
-    const hasGlApi = typeof window.WebGLRenderingContext !== 'undefined' || typeof window.WebGL2RenderingContext !== 'undefined';
+    hasGlApi =
+      typeof window.WebGLRenderingContext !== 'undefined' ||
+      typeof window.WebGL2RenderingContext !== 'undefined';
     const cv1 = document.createElement('canvas');
     const cv2 = document.createElement('canvas');
-    try { gl1 = cv1.getContext('webgl') || cv1.getContext('experimental-webgl'); } catch (_) { gl1 = null; }
-    try { gl2 = cv2.getContext('webgl2'); } catch (_) { gl2 = null; }
+    let creationError = false;
+    const onErr = function () { creationError = true; };
+    if (typeof cv1.addEventListener === 'function') cv1.addEventListener('webglcontextcreationerror', onErr);
+    if (typeof cv2.addEventListener === 'function') cv2.addEventListener('webglcontextcreationerror', onErr);
+    try { gl1 = cv1.getContext('webgl') || cv1.getContext('experimental-webgl'); } catch (_) { gl1 = null; creationError = true; }
+    try { gl2 = cv2.getContext('webgl2'); } catch (_) { gl2 = null; creationError = true; }
     gl = gl2 || gl1;
     if (gl1 && gl2) {
       safePut(75, 'WebGL 1 et WebGL 2 disponibles', 'visible');
     } else if (gl2) {
-      safePut(75, 'WebGL 2 seul disponible', 'visible');
+      safePut(75, 'WebGL 2 disponible (WebGL 1 indisponible)', 'visible');
     } else if (gl1) {
-      safePut(75, 'WebGL 1 seul disponible', 'visible');
-    } else if (hasGlApi) {
-      safePut(75, 'Contexte WebGL indisponible', 'unknown');
-    } else {
+      safePut(75, 'WebGL 1 disponible (WebGL 2 indisponible)', 'visible');
+    } else if (!hasGlApi) {
       safePut(75, 'API WebGL absente', 'absent');
+    } else {
+      safePut(
+        75,
+        creationError
+          ? 'Contexte non disponible (erreur création ou désactivé)'
+          : 'Contexte non disponible (désactivé ou sans rendu)',
+        'unknown'
+      );
     }
   } catch (_) {
     safePut(75, 'Indéterminé', 'unknown');
@@ -849,9 +931,9 @@ window.scanMedia = async function (put) {
 
   try {
     if (!gl) {
-      safePut(76, 'Contexte WebGL absent', 'absent');
+      safePut(76, hasGlApi ? 'Contexte WebGL non disponible' : 'API WebGL absente', hasGlApi ? 'unknown' : 'absent');
     } else {
-      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const dbg = typeof gl.getExtension === 'function' ? gl.getExtension('WEBGL_debug_renderer_info') : null;
       const unmasked = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : null;
       const baseRenderer = gl.getParameter(gl.RENDERER);
       const detailed = typeof unmasked === 'string' && unmasked.trim().length > 0;
@@ -860,7 +942,7 @@ window.scanMedia = async function (put) {
       } else if (typeof baseRenderer === 'string' && baseRenderer.trim().length > 0) {
         safePut(76, 'Chaînes génériques uniquement', 'info');
       } else {
-        safePut(76, 'Informations de rendu absentes', 'unknown');
+        safePut(76, 'Informations de rendu non exposées', 'info');
       }
     }
   } catch (_) {
@@ -869,7 +951,7 @@ window.scanMedia = async function (put) {
 
   try {
     if (!gl || typeof gl.getSupportedExtensions !== 'function') {
-      safePut(77, 'Contexte WebGL absent', 'absent');
+      safePut(77, hasGlApi ? 'Contexte WebGL non disponible' : 'API WebGL absente', hasGlApi ? 'unknown' : 'absent');
     } else {
       const exts = gl.getSupportedExtensions();
       const count = Array.isArray(exts) ? exts.length : 0;
@@ -881,7 +963,7 @@ window.scanMedia = async function (put) {
 
   try {
     if (!gl) {
-      safePut(78, 'Contexte WebGL absent', 'absent');
+      safePut(78, hasGlApi ? 'Contexte WebGL non disponible' : 'API WebGL absente', hasGlApi ? 'unknown' : 'absent');
     } else {
       const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
       const prec = typeof gl.getShaderPrecisionFormat === 'function'
@@ -897,26 +979,48 @@ window.scanMedia = async function (put) {
     safePut(78, 'Indéterminé', 'unknown');
   }
 
+  // Release temporary WebGL contexts cleanly to avoid exhausting browser context limits.
+  for (const ctx of [gl1, gl2]) {
+    try {
+      const lose = ctx && typeof ctx.getExtension === 'function' ? ctx.getExtension('WEBGL_lose_context') : null;
+      if (lose && typeof lose.loseContext === 'function') lose.loseContext();
+    } catch (_) {
+      // Ignore cleanup error.
+    }
+  }
+  gl1 = null;
+  gl2 = null;
+  gl = null;
+
   // --- 79..80 : WebGPU ---
   let gpuAdapter = null;
+  const hasGpuApi = Boolean(navigator.gpu && typeof navigator.gpu.requestAdapter === 'function');
   try {
-    if (!navigator.gpu || typeof navigator.gpu.requestAdapter !== 'function') {
+    if (!hasGpuApi) {
       safePut(79, 'API WebGPU absente', 'absent');
     } else {
-      gpuAdapter = await navigator.gpu.requestAdapter();
+      gpuAdapter = await withTimeout(navigator.gpu.requestAdapter(), 1200);
       if (gpuAdapter) {
         safePut(79, 'Adaptateur WebGPU accessible', 'visible');
       } else {
-        safePut(79, 'Adaptateur indisponible', 'unknown');
+        safePut(79, 'API présente, aucun adaptateur obtenu', 'unknown');
       }
     }
-  } catch (_) {
-    safePut(79, 'Adaptateur indisponible', 'unknown');
+  } catch (err) {
+    if (err && err.code === 'TIMEOUT') {
+      safePut(79, 'Délai dépassé (adaptateur indéterminé)', 'unknown');
+    } else if (isDeniedError(err)) {
+      safePut(79, 'Adaptateur refusé', 'blocked');
+    } else {
+      safePut(79, 'Adaptateur indisponible', 'unknown');
+    }
   }
 
   try {
-    if (!gpuAdapter) {
-      safePut(80, 'Adaptateur WebGPU indisponible', 'absent');
+    if (!hasGpuApi) {
+      safePut(80, 'API WebGPU absente', 'absent');
+    } else if (!gpuAdapter) {
+      safePut(80, 'Adaptateur non obtenu', 'unknown');
     } else {
       const featCount = gpuAdapter.features && typeof gpuAdapter.features.size === 'number'
         ? gpuAdapter.features.size
@@ -1022,6 +1126,7 @@ window.scanMedia = async function (put) {
   let audioRendered1 = null;
   let audioRate = null;
   let audioMaxCh = null;
+  let audioTimedOut = false;
 
   async function renderSynthAudio() {
     const ctx = new OfflineCtx(1, 256, 44100);
@@ -1034,7 +1139,7 @@ window.scanMedia = async function (put) {
     osc.frequency.value = 440;
     osc.connect(ctx.destination);
     osc.start(0);
-    const buf = await ctx.startRendering();
+    const buf = await withTimeout(ctx.startRendering(), 1500);
     return buf.getChannelData(0);
   }
 
@@ -1043,15 +1148,28 @@ window.scanMedia = async function (put) {
       safePut(86, 'API audio hors ligne absente', 'absent');
     } else {
       audioRendered1 = await renderSynthAudio();
-      safePut(86, audioRendered1 && audioRendered1.length > 0 ? 'Traitement synthétique possible' : 'Sortie audio vide', audioRendered1 && audioRendered1.length > 0 ? 'visible' : 'info');
+      safePut(
+        86,
+        audioRendered1 && audioRendered1.length > 0 ? 'Traitement synthétique possible' : 'Sortie audio vide',
+        audioRendered1 && audioRendered1.length > 0 ? 'visible' : 'info'
+      );
     }
-  } catch (_) {
-    safePut(86, 'Traitement audio impossible', 'unknown');
+  } catch (err) {
+    if (err && err.code === 'TIMEOUT') {
+      audioTimedOut = true;
+      safePut(86, 'Délai dépassé (traitement audio indéterminé)', 'unknown');
+    } else if (isDeniedError(err)) {
+      safePut(86, 'Traitement audio bloqué', 'blocked');
+    } else {
+      safePut(86, 'Traitement audio en échec', 'unknown');
+    }
   }
 
   try {
-    if (!OfflineCtx || audioRate === null) {
-      safePut(87, 'Paramètres audio indisponibles', 'absent');
+    if (!OfflineCtx) {
+      safePut(87, 'API audio absente', 'absent');
+    } else if (audioRate === null) {
+      safePut(87, 'Paramètres audio non obtenus', 'unknown');
     } else {
       const chTxt = audioMaxCh !== null ? ', max ' + audioMaxCh + ' canaux' : '';
       safePut(87, audioRate + ' Hz' + chTxt, 'visible');
@@ -1061,8 +1179,10 @@ window.scanMedia = async function (put) {
   }
 
   try {
-    if (!OfflineCtx || !audioRendered1) {
-      safePut(88, 'Calcul audio indisponible', 'absent');
+    if (!OfflineCtx) {
+      safePut(88, 'API audio absente', 'absent');
+    } else if (audioTimedOut || !audioRendered1) {
+      safePut(88, 'Calcul audio non concluant', 'unknown');
     } else {
       const audioRendered2 = await renderSynthAudio();
       let identical = audioRendered1.length === audioRendered2.length;
@@ -1074,7 +1194,7 @@ window.scanMedia = async function (put) {
     }
   } catch (_) {
     audioRendered1 = null;
-    safePut(88, 'Indéterminé', 'unknown');
+    safePut(88, 'Calcul audio non concluant', 'unknown');
   }
 
   // --- 89..91 : Codecs & synthèse vocale ---
@@ -1138,7 +1258,7 @@ window.scanMedia = async function (put) {
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') {
       safePut(92, 'API périphériques absente', 'absent');
     } else {
-      const devs = await navigator.mediaDevices.enumerateDevices();
+      const devs = await withTimeout(navigator.mediaDevices.enumerateDevices(), 1200);
       const kinds = new Set();
       let labeled = false;
       for (let i = 0; i < devs.length; i += 1) {
@@ -1148,7 +1268,7 @@ window.scanMedia = async function (put) {
         }
       }
       if (kinds.size === 0) {
-        safePut(92, 'Aucune catégorie exposée', 'info');
+        safePut(92, '0 périphérique listé (masqué ou absent)', 'info');
       } else {
         safePut(
           92,
@@ -1157,8 +1277,14 @@ window.scanMedia = async function (put) {
         );
       }
     }
-  } catch (_) {
-    safePut(92, 'Énumération impossible', 'unknown');
+  } catch (err) {
+    if (err && err.code === 'TIMEOUT') {
+      safePut(92, 'Délai dépassé (énumération indéterminée)', 'unknown');
+    } else if (isDeniedError(err)) {
+      safePut(92, 'Énumération refusée', 'blocked');
+    } else {
+      safePut(92, 'Énumération en échec', 'unknown');
+    }
   }
 
   async function reportMediaPerm(id, permName, label) {
@@ -1168,15 +1294,17 @@ window.scanMedia = async function (put) {
         safePut(id, 'API ' + label + ' absente', 'absent');
         return;
       }
-      const st = await queryPerm(permName);
-      if (st === 'denied') {
+      const q = await queryPerm(permName);
+      if (q.timedOut) {
+        safePut(id, 'Délai dépassé (statut indéterminé)', 'unknown');
+      } else if (q.state === 'denied') {
         safePut(id, 'Permission refusée', 'blocked');
-      } else if (st === 'granted') {
+      } else if (q.state === 'granted') {
         safePut(id, 'Autorisé (aucune capture)', 'visible');
-      } else if (st === 'prompt') {
+      } else if (q.state === 'prompt') {
         safePut(id, 'Demande possible (non ouverte)', 'info');
       } else {
-        safePut(id, 'API présente, statut non consultable', 'unknown');
+        safePut(id, 'API présente, statut non consultable sur ce moteur', 'unknown');
       }
     } catch (_) {
       safePut(id, 'Indéterminé', 'unknown');
@@ -1190,15 +1318,17 @@ window.scanMedia = async function (put) {
     if (!('geolocation' in navigator) || !navigator.geolocation) {
       safePut(95, 'API géolocalisation absente', 'absent');
     } else {
-      const st = await queryPerm('geolocation');
-      if (st === 'denied') {
+      const q = await queryPerm('geolocation');
+      if (q.timedOut) {
+        safePut(95, 'Délai dépassé (statut indéterminé)', 'unknown');
+      } else if (q.state === 'denied') {
         safePut(95, 'Permission refusée', 'blocked');
-      } else if (st === 'granted') {
+      } else if (q.state === 'granted') {
         safePut(95, 'Autorisée (position non lue)', 'visible');
-      } else if (st === 'prompt') {
+      } else if (q.state === 'prompt') {
         safePut(95, 'Demande possible (non sollicitée)', 'info');
       } else {
-        safePut(95, 'API présente, statut indéterminé', 'unknown');
+        safePut(95, 'API présente, statut non consultable', 'unknown');
       }
     }
   } catch (_) {
@@ -1210,10 +1340,17 @@ window.scanMedia = async function (put) {
       safePut(96, 'API notifications absente', 'absent');
     } else {
       const p = window.Notification.permission;
-      if (p === 'denied') safePut(96, 'Notifications refusées', 'blocked');
-      else if (p === 'granted') safePut(96, 'Autorisées (aucun envoi)', 'visible');
-      else if (p === 'default') safePut(96, 'Demande possible', 'info');
-      else safePut(96, 'Statut inconnu', 'unknown');
+      if (p === 'denied') {
+        safePut(96, 'Notifications refusées', 'blocked');
+      } else if (p === 'granted') {
+        safePut(96, 'Autorisées (aucun envoi)', 'visible');
+      } else if (p === 'default') {
+        const q = await queryPerm('notifications');
+        if (q.state === 'denied') safePut(96, 'Notifications refusées', 'blocked');
+        else safePut(96, 'Demande possible', 'info');
+      } else {
+        safePut(96, 'Statut inconnu', 'unknown');
+      }
     }
   } catch (_) {
     safePut(96, 'Indéterminé', 'unknown');
@@ -1247,11 +1384,12 @@ window.scanMedia = async function (put) {
     if (!navigator.clipboard) {
       safePut(100, 'API presse-papiers absente', 'absent');
     } else {
-      const st = await queryPerm('clipboard-read');
-      if (st === 'denied') safePut(100, 'Lecture refusée', 'blocked');
-      else if (st === 'granted') safePut(100, 'Lecture autorisée (non lue)', 'visible');
-      else if (st === 'prompt') safePut(100, 'Demande requise (non lue)', 'info');
-      else safePut(100, 'API présente, statut non consultable', 'info');
+      const q = await queryPerm('clipboard-read');
+      if (q.timedOut) safePut(100, 'Délai dépassé (statut indéterminé)', 'unknown');
+      else if (q.state === 'denied') safePut(100, 'Lecture refusée', 'blocked');
+      else if (q.state === 'granted') safePut(100, 'Lecture autorisée (non lue)', 'visible');
+      else if (q.state === 'prompt') safePut(100, 'Demande requise (non lue)', 'info');
+      else safePut(100, 'API présente, statut non consultable', 'unknown');
     }
   } catch (_) {
     safePut(100, 'Indéterminé', 'unknown');
@@ -1298,12 +1436,20 @@ window.scanMedia = async function (put) {
 
 ;
 const labels={visible:'Exposé',blocked:'Refusé',absent:'Absent',info:'Constat',unknown:'Indéterminé',skip:'Non testé'}
-const skipped=id=>{
-  if([4,5,6].includes(id))return 'Nécessite une zone DNS témoin et un résolveur de référence.'
-  if([8,9,10,11].includes(id))return 'Aucune négociation ICE ni requête STUN lancée.'
-  if([12,13,14,54,55].includes(id))return 'Base de géolocalisation et de réseaux non configurée.'
-  if(id<=32)return backend?'Non observable sur cette requête.':'Ouvrir la version serveur de Dektès.'
-  return ({70:'Nécessite une visite sans JavaScript.',112:'Nécessite deux origines distinctes.',113:'Nécessite un témoin conservé entre sessions.',116:'Aucune ressource publicitaire de référence chargée.',118:'Aucune balise envoyée.',124:'Indiquer une IP attendue et utiliser un serveur distant.'})[id]||'Exécuter deux analyses comparables.'
+function skipped(id){
+  if([4,5,6].includes(id))return 'DNS · une zone de test faisant autorité est nécessaire. Le navigateur ne voit pas le résolveur final.'
+  if([8,9].includes(id))return 'WebRTC · activer le test ICE local dans les options avant l’analyse.'
+  if([10,11].includes(id))return 'UDP · nécessite un serveur STUN de confiance et une route autorisée.'
+  if([12,13,14,54,55].includes(id))return 'Réseau · aucune règle locale datée ne correspond à cette adresse.'
+  if(id===3)return 'Double pile · il faut deux destinations distinctes IPv4 et IPv6.'
+  if(id<=2)return backend?'IP · seule la famille observée par un frontal distant est mesurable.':'IP · le fichier autonome ne contacte aucun serveur.'
+  if(id===31)return 'Transport · les paramètres TCP du client ne sont pas transmis par le frontal.'
+  if([26,27].includes(id))return 'TLS · ouvrir via le frontal HTTPS configuré pour Dektès.'
+  if(id<=32||[70,105,116,118].includes(id))return backend?'Serveur · observation indisponible sur cette connexion.':'Serveur · lancer node server.mjs puis ouvrir http://127.0.0.1:8787.'
+  if(id===112)return 'Partitionnement · deux sites témoins distincts sont nécessaires.'
+  if(id===113)return 'Persistance · activer le témoin volontaire sur le serveur et revenir dans une nouvelle session.'
+  if(id===124)return 'Référence IP · saisir une adresse attendue sur un serveur distant.'
+  return 'Comparaison · relancer dans cet onglet pour obtenir une seconde mesure.'
 }
 async function scanNetwork(put,expected){
   const rtc=typeof RTCPeerConnection==='function'
@@ -1339,11 +1485,13 @@ async function scanNetwork(put,expected){
   put(21,hints.join(' · ')||'Non reçus',hints.length?'visible':'absent')
   put(25,data.proxy?'En-tête de relais présent':'Aucun en-tête de relais reçu','info')
   if(tls)put(26,tls,'info')
+  if(data.cipher)put(27,'Suite négociée · '+data.cipher,'info')
   if(protocol){
     put(28,protocol,'info')
     put(29,protocol.startsWith('HTTP/2')?'HTTP/2 utilisé, paramètres non mesurés':'HTTP/2 non observé sur cette requête','info')
     put(30,protocol.startsWith('HTTP/3')?'HTTP/3 utilisé':'HTTP/3 non observé sur cette requête','info')
   }
+  await scanHints(put)
 }
 const requestDone=req=>new Promise((resolve,reject)=>{
   req.onsuccess=()=>resolve(req.result)
@@ -1399,6 +1547,54 @@ async function scanStorage(put){
   await Promise.all(jobs)
   put(127,cleaned+' suppressions vérifiées'+(errors?' · '+errors+' non confirmées':''),errors?'unknown':'info')
 }
+function clearWitness(){
+  try{document.cookie='dektes_visit=; Max-Age=0; SameSite=Strict; Path=/'}catch{}
+}
+async function scanOptions(put){
+  if(backend){
+    try{
+      const exists=()=>document.cookie.split(';').some(c=>c.trim()==='dektes_visit=test')
+      if(exists()){
+        clearWitness()
+        put(113,exists()?'Suppression du témoin non confirmée':'Témoin retrouvé puis supprimé · changement de session non vérifiable',exists()?'unknown':'info')
+      }else if($('persist').checked){
+        document.cookie='dektes_visit=test; Max-Age=900; SameSite=Strict; Path=/'
+        $('persist').checked=false
+        if(!exists())put(113,'Écriture du témoin non confirmée','unknown')
+        else put(113,'Témoin posé · rouvrir dans les 15 minutes puis analyser sans recocher.','skip')
+      }
+    }catch{put(113,'Cookie inaccessible','unknown')}
+  }
+  if(!$('ice').checked)return
+  let pc,timer
+  try{
+    if(typeof RTCPeerConnection!=='function'){
+      for(const id of [8,9])put(id,'WebRTC absent','absent')
+      return
+    }
+    const types=new Set()
+    let masked=false,numeric=false
+    pc=new RTCPeerConnection({iceServers:[]})
+    const complete=new Promise(resolve=>{
+      timer=setTimeout(()=>resolve(false),2700)
+      pc.onicecandidate=({candidate:c})=>{
+        if(!c){resolve(true);return}
+        if(['host','relay','srflx','prflx'].includes(c.type))types.add(c.type)
+        if(c.type==='host'&&c.address){
+          masked||=/\.local\.?$/i.test(c.address)
+          numeric||=/^[\da-f.:]+$/i.test(c.address)
+        }
+      }
+    })
+    pc.createDataChannel('diagnostic')
+    await pc.setLocalDescription(await pc.createOffer())
+    const finished=await complete
+    put(8,types.size?[...types].join(', ')+(finished?'':' · partiel'):finished?'Aucun candidat observable':'Délai dépassé',types.size?'visible':finished?'info':'unknown')
+    put(9,numeric?'Adresse numérique accessible, valeur ignorée':masked?'Nom local mDNS observé':'Aucun hôte lisible',numeric?'visible':masked?'info':'unknown')
+  }catch(e){
+    for(const id of [8,9])put(id,'Collecte locale impossible',e.name==='NotAllowedError'?'blocked':'unknown')
+  }finally{clearTimeout(timer);pc?.close()}
+}
 
 ;
 const $=id=>document.getElementById(id)
@@ -1415,8 +1611,8 @@ for(let i=0;i<32;i++){
   $('print').append(ring)
 }
 $('mode').textContent=backend?'Sonde serveur':'Analyse locale'
-$('route').hidden=!backend
-if(backend)$('intro').textContent='Comparez les données accessibles à une page et les en-têtes reçus par ce serveur. Les mesures du navigateur restent dans cet onglet.'
+$('online').hidden=!backend
+if(backend)$('intro').textContent='Comparez les données accessibles à une page et les en-têtes reçus par ce serveur. Les essais incluent une balise vide vers ce serveur. Les mesures du navigateur restent dans cet onglet.'
 $('about').onclick=()=>$('help').showModal()
 const groups=[...new Set(catalogue.map(x=>x.group))]
 const fold=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
@@ -1472,6 +1668,21 @@ $('search').oninput=render
 $('filter').onchange=render
 function summary(){
   $('balance').hidden=false
+  const reasons=new Map()
+  for(const {id,name} of catalogue){
+    const row=current[id]
+    if(row.state!=='skip')continue
+    if(!reasons.has(row.value))reasons.set(row.value,[])
+    reasons.get(row.value).push(name)
+  }
+  $('limits').hidden=!reasons.size
+  $('limitTitle').textContent='Pourquoi certains contrôles sont-ils non testés ?'
+  $('reasons').replaceChildren()
+  for(const [reason,names] of reasons){
+    const entry=el('details')
+    entry.append(el('summary',names.length+' · '+reason),el('p',names.join(' · ')))
+    $('reasons').append(entry)
+  }
   const findings=$('findings')
   findings.replaceChildren()
   function explain(id,message){
@@ -1527,11 +1738,11 @@ async function scan(){
     let done=false
     const put=(id,value,state)=>{if(!done&&valid(state))results[id]={value:String(value),state}}
     let timer
-    const tasks=[scanBrowser,scanMedia,scanStorage,scanNetwork].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
+    const tasks=[scanBrowser,scanMedia,scanStorage,scanNetwork,scanOptions,...(backend?[scanProbes]:[])].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
     await Promise.race([Promise.allSettled(tasks),new Promise(resolve=>{timer=setTimeout(resolve,9000)})])
     clearTimeout(timer)
     for(const {id} of catalogue)if(!results[id]){
-      if((backend&&[15,16,17,18,19,20,21,23,24,25].includes(id))||id===7||(id>=33&&id<=103&&![54,55,70].includes(id))||(id>=104&&id<=117&&![112,113,116].includes(id))||id===127)
+      if((backend&&[15,16,17,18,19,20,21,23,24,25,70,116,118].includes(id))||id===7||(id>=33&&id<=103&&![54,55,70].includes(id))||(id>=104&&id<=117&&![112,113,116].includes(id))||id===127)
         put(id,'Erreur ou délai dépassé','unknown')
       else put(id,skipped(id),'skip')
     }
@@ -1575,6 +1786,9 @@ $('reset').onclick=()=>{
   $('balance').hidden=true
   $('counts').replaceChildren()
   $('findings').replaceChildren()
+  $('reasons').replaceChildren()
+  $('ice').checked=$('persist').checked=false
+  if(backend)clearWitness()
   $('delta').textContent=''
   $('filter').length=2
   $('run').textContent='Lancer l’analyse ↗'

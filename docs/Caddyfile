@@ -9,6 +9,7 @@ https://localhost:9443 {
 	reverse_proxy 127.0.0.1:8787 {
 		header_up X-Dektes-IP {http.request.remote.host}
 		header_up X-Dektes-Proto {http.request.proto}
+		header_up X-Dektes-Cipher {http.request.tls.cipher_suite}
 		header_up X-Dektes-TLS {http.request.tls.version}
 	}
 }

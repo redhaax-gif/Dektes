@@ -1,0 +1,33 @@
+name: Validation de Dektès
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 6 * * 1'
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Livrable reproductible et tests Node
+        run: |
+          node build.mjs
+          git diff --exit-code -- dist
+          node --test tests/*.test.mjs
+      - name: Firefox réel, fichier et serveur
+        run: FIREFOX="$(command -v firefox)" node tests/firefox.mjs
+      - name: HTTPS avec Caddy
+        run: |
+          sudo apt-get update -qq
+          apt-get download caddy
+          dpkg-deb -x caddy_*.deb "$RUNNER_TEMP/front"
+          PATH="$RUNNER_TEMP/front/usr/bin:$PATH" bash tests/tls.sh

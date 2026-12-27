@@ -37,23 +37,9 @@
     }
   }
 
-  function detectUaFamily(ua) {
-    if (/Firefox\//i.test(ua)) return 'Firefox';
-    if (/Edg\//i.test(ua)) return 'Chromium/Edge';
-    if (/Chrome\//i.test(ua) || /Chromium\//i.test(ua)) return 'Chromium';
-    if (/Safari\//i.test(ua)) return 'WebKit';
-    return 'Autre';
-  }
-
-  function detectOsFamily(raw) {
-    var s = String(raw || '').toLowerCase();
-    if (!s) return '';
-    if (s.indexOf('android') !== -1) return 'Android';
-    if (s.indexOf('iphone') !== -1 || s.indexOf('ipad') !== -1 || s.indexOf('ios') !== -1) return 'iOS';
-    if (s.indexOf('win') !== -1) return 'Windows';
-    if (s.indexOf('mac') !== -1) return 'macOS';
-    if (s.indexOf('linux') !== -1 || s.indexOf('x11') !== -1) return 'Linux';
-    return 'Autre';
+  function truncate(str, maxLen) {
+    if (str.length <= maxLen) return str;
+    return str.slice(0, maxLen - 1) + '…';
   }
 
   function formatUtcOffset(offsetMin) {
@@ -81,6 +67,7 @@
         'self.onmessage = function () {' +
         '  try {' +
         '    self.postMessage({' +
+        '      ua: String(navigator.userAgent || ""),' +
         '      lang: String(navigator.language || ""),' +
         '      cores: typeof navigator.hardwareConcurrency === "number" ? navigator.hardwareConcurrency : null,' +
         '      tz: new Date().getTimezoneOffset()' +
@@ -127,21 +114,23 @@
           return;
         }
         var diffs = [];
+        var mainUa = String(navigator.userAgent || '');
         var mainLang = String(navigator.language || '');
         var mainCores = typeof navigator.hardwareConcurrency === 'number' ? navigator.hardwareConcurrency : null;
         var mainTz = new Date().getTimezoneOffset();
+        if (d.ua !== mainUa) diffs.push('UA');
         if (d.lang !== mainLang) diffs.push('langue');
         if (d.cores !== mainCores) diffs.push('cœurs');
         if (d.tz !== mainTz) diffs.push('fuseau');
         if (diffs.length === 0) {
-          finish({ value: 'Actifs, cohérents avec la page', state: 'info' });
+          finish({ value: 'Actifs, cohérents (UA, langue, cœurs, fuseau)', state: 'info' });
         } else {
           finish({ value: 'Écart détecté (' + diffs.join(', ') + ')', state: 'visible' });
         }
       };
 
       worker.onerror = function () {
-        finish({ value: 'Worker indisponible', state: 'unknown' });
+        finish({ value: 'Erreur ou blocage worker', state: 'unknown' });
       };
 
       try {
@@ -163,8 +152,7 @@
     safePut(put, 33, function () {
       var ua = typeof navigator.userAgent === 'string' ? navigator.userAgent.trim() : '';
       if (!ua) return { value: 'Vide ou masqué', state: 'absent' };
-      var fam = detectUaFamily(ua);
-      return { value: fam + ' · ' + ua, state: 'visible' };
+      return { value: truncate(ua, 140), state: 'visible' };
     });
 
     // 34: Plateforme et famille du système
@@ -174,9 +162,11 @@
         navigator.userAgentData && typeof navigator.userAgentData.platform === 'string'
           ? navigator.userAgentData.platform.trim()
           : '';
-      var fam = detectOsFamily(chPlat || plat || navigator.userAgent);
       if (!plat && !chPlat) return { value: 'Non déclarée', state: 'absent' };
-      return { value: fam || 'Déclarée', state: 'visible' };
+      if (plat && chPlat && plat.toLowerCase() !== chPlat.toLowerCase()) {
+        return { value: plat + ' (Client Hints : ' + chPlat + ')', state: 'visible' };
+      }
+      return { value: plat || chPlat, state: 'visible' };
     });
 
     // 35: Fournisseur et version
@@ -185,38 +175,46 @@
       var appVer = typeof navigator.appVersion === 'string' ? navigator.appVersion.trim() : '';
       if (!vendor && !appVer) return { value: 'Non exposés', state: 'absent' };
       var hasMinor = /\d+\.\d+\.\d+/.test(appVer);
-      if (vendor && hasMinor) return { value: 'Fournisseur et version détaillés', state: 'visible' };
-      if (vendor || hasMinor) return { value: 'Détails partiels lisibles', state: 'visible' };
-      return { value: 'Générique / réduit', state: 'info' };
+      var vendorTxt = vendor ? 'Fournisseur : ' + truncate(vendor, 40) : 'Fournisseur vide';
+      var verTxt = hasMinor ? 'version détaillée' : 'version générique';
+      return {
+        value: vendorTxt + ' ; ' + verTxt,
+        state: vendor || hasMinor ? 'visible' : 'info'
+      };
     });
 
     // 36: Marques et plateforme Client Hints
     safePut(put, 36, function () {
       var uad = navigator.userAgentData;
       if (!uad) return { value: 'API absente', state: 'absent' };
-      var count = Array.isArray(uad.brands) ? uad.brands.length : 0;
-      var mob = typeof uad.mobile === 'boolean' ? (uad.mobile ? 'oui' : 'non') : 'inconnu';
-      var hasPlat = typeof uad.platform === 'string' && uad.platform.trim().length > 0;
+      var brands = Array.isArray(uad.brands)
+        ? uad.brands
+            .filter(function (b) { return b && b.brand && !/Not[^a-z]*Brand/i.test(b.brand); })
+            .map(function (b) { return b.brand + (b.version ? ' ' + b.version : ''); })
+        : [];
+      var mob = typeof uad.mobile === 'boolean' ? (uad.mobile ? 'mobile : oui' : 'mobile : non') : 'mobile : inconnu';
+      var plat = typeof uad.platform === 'string' && uad.platform.trim() ? uad.platform.trim() : 'plateforme vide';
+      var brandTxt = brands.length > 0 ? brands.slice(0, 3).join(', ') : 'aucune marque';
       return {
-        value: count + ' marque(s), plateforme : ' + (hasPlat ? 'oui' : 'non') + ', mobile : ' + mob,
-        state: count > 0 || hasPlat ? 'visible' : 'info'
+        value: brandTxt + ' ; ' + plat + ' ; ' + mob,
+        state: brands.length > 0 || plat !== 'plateforme vide' ? 'visible' : 'info'
       };
     });
 
-    // 37: Architecture et modèle
+    // 37: Architecture et modèle (sans enregistrer le nom du terminal)
     await safePutAsync(put, 37, async function () {
       var uad = navigator.userAgentData;
       if (!uad || typeof uad.getHighEntropyValues !== 'function') {
         return { value: 'API absente', state: 'absent' };
       }
       var data = await uad.getHighEntropyValues(['architecture', 'bitness', 'model', 'platformVersion']);
-      var cats = [];
-      if (data && data.architecture) cats.push('architecture');
-      if (data && data.bitness) cats.push('bits');
-      if (data && data.model) cats.push('modèle');
-      if (data && data.platformVersion) cats.push('version OS');
-      if (cats.length === 0) return { value: 'Aucune catégorie détaillée', state: 'info' };
-      return { value: 'Lisibles : ' + cats.join(', '), state: 'visible' };
+      var parts = [];
+      if (data && data.architecture) parts.push('arch. ' + data.architecture);
+      if (data && data.bitness) parts.push(data.bitness + ' bits');
+      if (data && data.model) parts.push('modèle exposé');
+      if (data && data.platformVersion) parts.push('version OS exposée');
+      if (parts.length === 0) return { value: 'Aucune catégorie détaillée', state: 'info' };
+      return { value: parts.join(', '), state: 'visible' };
     });
 
     // 38: Processeurs logiques
@@ -225,7 +223,7 @@
       if (typeof n !== 'number' || !isFinite(n) || n <= 0) {
         return { value: 'API absente', state: 'absent' };
       }
-      return { value: Math.round(n) + ' cœurs (plafonnement possible)', state: 'visible' };
+      return { value: Math.round(n) + ' cœurs logiques (plafonnement possible)', state: 'visible' };
     });
 
     // 39: Mémoire déclarée
@@ -242,7 +240,10 @@
       if (typeof navigator.pdfViewerEnabled !== 'boolean') {
         return { value: 'API absente', state: 'absent' };
       }
-      return { value: navigator.pdfViewerEnabled ? 'Déclaré actif' : 'Déclaré inactif', state: 'info' };
+      return {
+        value: navigator.pdfViewerEnabled ? 'Activé (déclaré)' : 'Désactivé (déclaré)',
+        state: 'visible'
+      };
     });
 
     // 41: Types MIME et modules déclarés
@@ -252,23 +253,24 @@
       if (!hasP && !hasM) return { value: 'API absente', state: 'absent' };
       var p = hasP ? navigator.plugins.length : 0;
       var m = hasM ? navigator.mimeTypes.length : 0;
+      var note = p === 5 && m === 2 ? ' (liste standardisée)' : '';
       return {
-        value: p + ' module(s), ' + m + ' type(s) MIME',
+        value: p + ' module(s), ' + m + ' type(s) MIME' + note,
         state: p > 0 || m > 0 ? 'visible' : 'info'
       };
     });
 
     // 42: Capacités HTML et CSS
     safePut(put, 42, function () {
-      var total = 5;
-      var ok = 0;
+      var supported = [];
       var cssOk = typeof CSS !== 'undefined' && typeof CSS.supports === 'function';
-      if (cssOk && CSS.supports('display', 'grid')) ok++;
-      if (cssOk && CSS.supports('selector(:has(*))')) ok++;
-      if (typeof WebAssembly === 'object') ok++;
-      if (typeof OffscreenCanvas === 'function') ok++;
-      if (typeof SharedArrayBuffer === 'function') ok++;
-      return { value: ok + '/' + total + ' familles prises en charge', state: 'info' };
+      if (cssOk && CSS.supports('display', 'grid')) supported.push('Grid');
+      if (cssOk && CSS.supports('selector(:has(*))')) supported.push(':has');
+      if (typeof WebAssembly === 'object') supported.push('Wasm');
+      if (typeof OffscreenCanvas === 'function') supported.push('OffscreenCanvas');
+      if (typeof SharedArrayBuffer === 'function') supported.push('SAB');
+      var detail = supported.length > 0 ? ' (' + supported.join(', ') + ')' : '';
+      return { value: supported.length + '/5' + detail, state: 'info' };
     });
 
     // 43: Workers
@@ -289,29 +291,37 @@
       var parts = [];
       if (typeof c.effectiveType === 'string' && c.effectiveType) parts.push(c.effectiveType);
       if (typeof c.downlink === 'number' && isFinite(c.downlink)) parts.push('~' + c.downlink + ' Mb/s');
+      if (typeof c.rtt === 'number' && isFinite(c.rtt)) parts.push('RTT ' + c.rtt + ' ms');
       if (typeof c.saveData === 'boolean') parts.push('éco : ' + (c.saveData ? 'oui' : 'non'));
       if (parts.length === 0) return { value: 'API présente, valeurs vides', state: 'info' };
       return { value: parts.join(', '), state: 'visible' };
     });
 
-    // 46: Précision numérique
+    // 46: Précision numérique (résolution d’horloge sans empreinte)
     safePut(put, 46, function () {
       if (typeof performance === 'undefined' || typeof performance.now !== 'function') {
         return { value: 'Horloge haute précision absente', state: 'absent' };
       }
+      var start = performance.now();
+      var prev = start;
       var minDelta = Infinity;
-      var prev = performance.now();
-      for (var i = 0; i < 64; i++) {
+      var ticks = 0;
+      for (var i = 0; i < 4000; i++) {
         var cur = performance.now();
         var d = cur - prev;
-        if (d > 0 && d < minDelta) minDelta = d;
+        if (d > 0) {
+          if (d < minDelta) minDelta = d;
+          ticks++;
+          if (ticks >= 3) break;
+        }
         prev = cur;
+        if (cur - start >= 15) break;
       }
       if (!isFinite(minDelta)) {
-        return { value: 'Horloge atténuée (pas non mesuré)', state: 'info' };
+        return { value: 'Horloge fortement atténuée (> 15 ms)', state: 'info' };
       }
       if (minDelta < 0.1) {
-        return { value: 'Horloge fine (< 0,1 ms)', state: 'visible' };
+        return { value: 'Horloge fine (~' + Number(minDelta.toFixed(3)) + ' ms)', state: 'visible' };
       }
       return { value: 'Horloge atténuée (~' + Number(minDelta.toFixed(2)) + ' ms)', state: 'info' };
     });
@@ -329,8 +339,8 @@
     safePut(put, 48, function () {
       var list = Array.isArray(navigator.languages) ? navigator.languages : null;
       if (!list || list.length === 0) return { value: 'Non déclarée', state: 'absent' };
-      var head = list.slice(0, 4).join(', ');
-      var suffix = list.length > 4 ? '…' : '';
+      var head = list.slice(0, 6).join(', ');
+      var suffix = list.length > 6 ? '…' : '';
       return { value: head + suffix + ' (' + list.length + ')', state: 'visible' };
     });
 
@@ -357,22 +367,33 @@
       var jul = new Date(2025, 6, 1).getTimezoneOffset();
       if (!isFinite(jan) || !isFinite(jul)) return { value: 'Indéterminée', state: 'unknown' };
       var diff = Math.abs(jan - jul);
-      if (diff === 0) return { value: 'Aucune variation saisonnière', state: 'info' };
-      return { value: 'Observée (écart ' + diff + ' min)', state: 'visible' };
+      if (diff === 0) {
+        return { value: 'Aucune variation (' + formatUtcOffset(jan) + ')', state: 'info' };
+      }
+      return {
+        value: 'Observée (janv. ' + formatUtcOffset(jan) + ', juil. ' + formatUtcOffset(jul) + ')',
+        state: 'visible'
+      };
     });
 
-    // 52: Convention horaire
+    // 52: Convention horaire (nécessite hour: 'numeric' pour exposer hourCycle/hour12)
     safePut(put, 52, function () {
       if (typeof Intl === 'undefined' || typeof Intl.DateTimeFormat !== 'function') {
         return { value: 'API absente', state: 'absent' };
       }
-      var opts = Intl.DateTimeFormat().resolvedOptions();
+      var fmt = Intl.DateTimeFormat(undefined, { hour: 'numeric' });
+      var opts = fmt.resolvedOptions();
       if (opts && typeof opts.hourCycle === 'string' && opts.hourCycle) {
         var label = (opts.hourCycle === 'h11' || opts.hourCycle === 'h12') ? '12 heures' : '24 heures';
         return { value: label + ' (' + opts.hourCycle + ')', state: 'visible' };
       }
       if (opts && typeof opts.hour12 === 'boolean') {
         return { value: opts.hour12 ? '12 heures' : '24 heures', state: 'visible' };
+      }
+      if (typeof fmt.formatToParts === 'function') {
+        var parts = fmt.formatToParts(new Date(2025, 0, 1, 15, 0, 0));
+        var hasDayPeriod = parts.some(function (p) { return p.type === 'dayPeriod'; });
+        return { value: hasDayPeriod ? '12 heures' : '24 heures', state: 'visible' };
       }
       return { value: 'Indéterminée', state: 'unknown' };
     });
@@ -404,9 +425,11 @@
       if (typeof screen === 'undefined' || typeof screen.availWidth !== 'number' || typeof screen.availHeight !== 'number') {
         return { value: 'API absente', state: 'absent' };
       }
-      var same = screen.availWidth === screen.width && screen.availHeight === screen.height;
+      var dw = typeof screen.width === 'number' ? screen.width - screen.availWidth : 0;
+      var dh = typeof screen.height === 'number' ? screen.height - screen.availHeight : 0;
+      var suffix = dw === 0 && dh === 0 ? ' (identique)' : ' (−' + dw + '×' + dh + ' px)';
       return {
-        value: screen.availWidth + ' × ' + screen.availHeight + ' px' + (same ? ' (identique)' : ' (réduit)'),
+        value: screen.availWidth + ' × ' + screen.availHeight + ' px' + suffix,
         state: 'visible'
       };
     });
@@ -421,7 +444,7 @@
         typeof window.outerWidth === 'number' && typeof window.outerHeight === 'number'
           ? ', ext. ' + window.outerWidth + '×' + window.outerHeight
           : '';
-      return { value: 'Int. ' + inner + outer, state: 'visible' };
+      return { value: 'Int. ' + inner + outer + ' px', state: 'visible' };
     });
 
     // 59: Densité de pixels
@@ -453,7 +476,7 @@
       return { value: label + angle, state: 'visible' };
     });
 
-    // 62: Plusieurs écrans
+    // 62: Plusieurs écrans (signal passif uniquement, aucune permission demandée)
     safePut(put, 62, function () {
       if (typeof screen === 'undefined' || typeof screen.isExtended !== 'boolean') {
         return { value: 'Signal non exposé', state: 'absent' };
@@ -470,7 +493,7 @@
       if (typeof mtp !== 'number' || !isFinite(mtp) || mtp < 0) {
         return { value: 'API absente', state: 'absent' };
       }
-      return { value: Math.round(mtp) + ' point(s) déclarés', state: 'visible' };
+      return { value: Math.round(mtp) + ' point(s) de contact', state: 'visible' };
     });
 
     // 64: Pointeur et survol
@@ -506,7 +529,8 @@
       }
       if (mm('(prefers-color-scheme: dark)')) return { value: 'Sombre préféré', state: 'visible' };
       if (mm('(prefers-color-scheme: light)')) return { value: 'Clair préféré', state: 'visible' };
-      return { value: 'Aucune préférence', state: 'info' };
+      if (mm('(prefers-color-scheme: no-preference)')) return { value: 'Aucune préférence', state: 'info' };
+      return { value: 'Non pris en charge', state: 'absent' };
     });
 
     // 67: Animations réduites
@@ -515,8 +539,8 @@
         return { value: 'API absente', state: 'absent' };
       }
       if (mm('(prefers-reduced-motion: reduce)')) return { value: 'Réduction demandée', state: 'visible' };
-      if (mm('(prefers-reduced-motion: no-preference)')) return { value: 'Standard', state: 'info' };
-      return { value: 'Non pris en charge', state: 'unknown' };
+      if (mm('(prefers-reduced-motion: no-preference)')) return { value: 'Standard (aucune réduction)', state: 'visible' };
+      return { value: 'Non pris en charge', state: 'absent' };
     });
 
     // 68: Contraste et couleurs forcées
@@ -539,12 +563,11 @@
           ? 'non'
           : 'non géré';
       if (contrast === 'non géré' && forced === 'non géré') {
-        return { value: 'Options non prises en charge', state: 'unknown' };
+        return { value: 'Non pris en charge', state: 'absent' };
       }
-      var exposed = (contrast !== 'standard' && contrast !== 'non géré') || forced === 'oui';
       return {
-        value: 'Contraste ' + contrast + ', couleurs forcées : ' + forced,
-        state: exposed ? 'visible' : 'info'
+        value: 'Contraste : ' + contrast + ' ; couleurs forcées : ' + forced,
+        state: 'visible'
       };
     });
 
@@ -564,12 +587,11 @@
           ? 'standard'
           : 'non gérée';
       if (transp === 'non gérée' && data === 'non gérée') {
-        return { value: 'Non pris en charge', state: 'unknown' };
+        return { value: 'Non pris en charge', state: 'absent' };
       }
-      var exposed = transp === 'réduite' || data === 'active';
       return {
-        value: 'Transparence ' + transp + ', éco données : ' + data,
-        state: exposed ? 'visible' : 'info'
+        value: 'Transparence : ' + transp + ' ; éco. données : ' + data,
+        state: 'visible'
       };
     });
   };

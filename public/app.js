@@ -12,8 +12,8 @@ for(let i=0;i<32;i++){
   $('print').append(ring)
 }
 $('mode').textContent=backend?'Sonde serveur':'Analyse locale'
-$('route').hidden=!backend
-if(backend)$('intro').textContent='Comparez les données accessibles à une page et les en-têtes reçus par ce serveur. Les mesures du navigateur restent dans cet onglet.'
+$('online').hidden=!backend
+if(backend)$('intro').textContent='Comparez les données accessibles à une page et les en-têtes reçus par ce serveur. Les essais incluent une balise vide vers ce serveur. Les mesures du navigateur restent dans cet onglet.'
 $('about').onclick=()=>$('help').showModal()
 const groups=[...new Set(catalogue.map(x=>x.group))]
 const fold=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
@@ -69,6 +69,21 @@ $('search').oninput=render
 $('filter').onchange=render
 function summary(){
   $('balance').hidden=false
+  const reasons=new Map()
+  for(const {id,name} of catalogue){
+    const row=current[id]
+    if(row.state!=='skip')continue
+    if(!reasons.has(row.value))reasons.set(row.value,[])
+    reasons.get(row.value).push(name)
+  }
+  $('limits').hidden=!reasons.size
+  $('limitTitle').textContent='Pourquoi certains contrôles sont-ils non testés ?'
+  $('reasons').replaceChildren()
+  for(const [reason,names] of reasons){
+    const entry=el('details')
+    entry.append(el('summary',names.length+' · '+reason),el('p',names.join(' · ')))
+    $('reasons').append(entry)
+  }
   const findings=$('findings')
   findings.replaceChildren()
   function explain(id,message){
@@ -124,11 +139,11 @@ async function scan(){
     let done=false
     const put=(id,value,state)=>{if(!done&&valid(state))results[id]={value:String(value),state}}
     let timer
-    const tasks=[scanBrowser,scanMedia,scanStorage,scanNetwork].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
+    const tasks=[scanBrowser,scanMedia,scanStorage,scanNetwork,scanOptions,...(backend?[scanProbes]:[])].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
     await Promise.race([Promise.allSettled(tasks),new Promise(resolve=>{timer=setTimeout(resolve,9000)})])
     clearTimeout(timer)
     for(const {id} of catalogue)if(!results[id]){
-      if((backend&&[15,16,17,18,19,20,21,23,24,25].includes(id))||id===7||(id>=33&&id<=103&&![54,55,70].includes(id))||(id>=104&&id<=117&&![112,113,116].includes(id))||id===127)
+      if((backend&&[15,16,17,18,19,20,21,23,24,25,70,116,118].includes(id))||id===7||(id>=33&&id<=103&&![54,55,70].includes(id))||(id>=104&&id<=117&&![112,113,116].includes(id))||id===127)
         put(id,'Erreur ou délai dépassé','unknown')
       else put(id,skipped(id),'skip')
     }
@@ -172,6 +187,9 @@ $('reset').onclick=()=>{
   $('balance').hidden=true
   $('counts').replaceChildren()
   $('findings').replaceChildren()
+  $('reasons').replaceChildren()
+  $('ice').checked=$('persist').checked=false
+  if(backend)clearWitness()
   $('delta').textContent=''
   $('filter').length=2
   $('run').textContent='Lancer l’analyse ↗'

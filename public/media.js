@@ -9,15 +9,40 @@ window.scanMedia = async function (put) {
     }
   }
 
+  function withTimeout(promise, ms) {
+    let timer = null;
+    const timeoutPromise = new Promise(function (_, reject) {
+      timer = setTimeout(function () {
+        const err = new Error('timeout');
+        err.code = 'TIMEOUT';
+        reject(err);
+      }, ms);
+    });
+    return Promise.race([Promise.resolve(promise), timeoutPromise]).finally(function () {
+      if (timer !== null) clearTimeout(timer);
+    });
+  }
+
+  function isDeniedError(err) {
+    return Boolean(err && (err.name === 'SecurityError' || err.name === 'NotAllowedError'));
+  }
+
   async function queryPerm(name) {
     if (!navigator.permissions || typeof navigator.permissions.query !== 'function') {
-      return null;
+      return { state: null, unsupported: true, timedOut: false };
     }
     try {
-      const res = await navigator.permissions.query({ name: name });
-      return res && typeof res.state === 'string' ? res.state : null;
-    } catch (_) {
-      return null;
+      const res = await withTimeout(navigator.permissions.query({ name: name }), 800);
+      return {
+        state: res && typeof res.state === 'string' ? res.state : null,
+        unsupported: false,
+        timedOut: false,
+      };
+    } catch (err) {
+      if (err && err.code === 'TIMEOUT') {
+        return { state: null, unsupported: false, timedOut: true };
+      }
+      return { state: null, unsupported: true, timedOut: false };
     }
   }
 
@@ -26,12 +51,13 @@ window.scanMedia = async function (put) {
   let c2dCanvas = null;
   let pixelSample = null;
   let pixelBlocked = false;
+  let pixelUnknown = false;
 
   try {
     c2dCanvas = document.createElement('canvas');
     c2dCanvas.width = 32;
     c2dCanvas.height = 32;
-    c2dCtx = c2dCanvas.getContext ? c2dCanvas.getContext('2d') : null;
+    c2dCtx = c2dCanvas && c2dCanvas.getContext ? c2dCanvas.getContext('2d') : null;
     if (!c2dCtx) {
       safePut(71, 'Contexte 2D indisponible', 'absent');
     } else {
@@ -40,9 +66,14 @@ window.scanMedia = async function (put) {
       try {
         pixelSample = c2dCtx.getImageData(4, 4, 1, 1).data;
         safePut(71, 'Dessin et lecture possibles', 'visible');
-      } catch (_) {
-        pixelBlocked = true;
-        safePut(71, 'Dessin possible, lecture indéterminée', 'unknown');
+      } catch (err) {
+        if (isDeniedError(err)) {
+          pixelBlocked = true;
+          safePut(71, 'Dessin possible, lecture bloquée', 'blocked');
+        } else {
+          pixelUnknown = true;
+          safePut(71, 'Dessin possible, lecture en échec', 'unknown');
+        }
       }
     }
   } catch (_) {
@@ -53,7 +84,9 @@ window.scanMedia = async function (put) {
     if (!c2dCtx) {
       safePut(72, 'Contexte 2D absent', 'absent');
     } else if (pixelBlocked) {
-      safePut(72, 'Lecture impossible', 'unknown');
+      safePut(72, 'Lecture refusée', 'blocked');
+    } else if (pixelUnknown) {
+      safePut(72, 'Lecture non concluante', 'unknown');
     } else if (pixelSample && pixelSample.length >= 4) {
       const exact =
         pixelSample[0] === 42 &&
@@ -64,6 +97,7 @@ window.scanMedia = async function (put) {
     } else {
       safePut(72, 'Lecture non concluante', 'unknown');
     }
+    pixelSample = null;
   } catch (_) {
     safePut(72, 'Indéterminé', 'unknown');
   }
@@ -80,8 +114,8 @@ window.scanMedia = async function (put) {
         } else {
           safePut(73, 'Export vide ou altéré', 'info');
         }
-      } catch (_) {
-        safePut(73, 'Export impossible', 'unknown');
+      } catch (err) {
+        safePut(73, isDeniedError(err) ? 'Export refusé' : 'Export en échec', isDeniedError(err) ? 'blocked' : 'unknown');
       }
       exported = '';
     }
@@ -93,7 +127,9 @@ window.scanMedia = async function (put) {
     if (!c2dCtx) {
       safePut(74, 'Contexte 2D absent', 'absent');
     } else if (pixelBlocked) {
-      safePut(74, 'Lecture impossible', 'unknown');
+      safePut(74, 'Lecture bloquée', 'blocked');
+    } else if (pixelUnknown) {
+      safePut(74, 'Lecture non concluante', 'unknown');
     } else {
       const drawSample = function () {
         const cv = document.createElement('canvas');
@@ -122,24 +158,37 @@ window.scanMedia = async function (put) {
   let gl1 = null;
   let gl2 = null;
   let gl = null;
+  let hasGlApi = false;
 
   try {
-    const hasGlApi = typeof window.WebGLRenderingContext !== 'undefined' || typeof window.WebGL2RenderingContext !== 'undefined';
+    hasGlApi =
+      typeof window.WebGLRenderingContext !== 'undefined' ||
+      typeof window.WebGL2RenderingContext !== 'undefined';
     const cv1 = document.createElement('canvas');
     const cv2 = document.createElement('canvas');
-    try { gl1 = cv1.getContext('webgl') || cv1.getContext('experimental-webgl'); } catch (_) { gl1 = null; }
-    try { gl2 = cv2.getContext('webgl2'); } catch (_) { gl2 = null; }
+    let creationError = false;
+    const onErr = function () { creationError = true; };
+    if (typeof cv1.addEventListener === 'function') cv1.addEventListener('webglcontextcreationerror', onErr);
+    if (typeof cv2.addEventListener === 'function') cv2.addEventListener('webglcontextcreationerror', onErr);
+    try { gl1 = cv1.getContext('webgl') || cv1.getContext('experimental-webgl'); } catch (_) { gl1 = null; creationError = true; }
+    try { gl2 = cv2.getContext('webgl2'); } catch (_) { gl2 = null; creationError = true; }
     gl = gl2 || gl1;
     if (gl1 && gl2) {
       safePut(75, 'WebGL 1 et WebGL 2 disponibles', 'visible');
     } else if (gl2) {
-      safePut(75, 'WebGL 2 seul disponible', 'visible');
+      safePut(75, 'WebGL 2 disponible (WebGL 1 indisponible)', 'visible');
     } else if (gl1) {
-      safePut(75, 'WebGL 1 seul disponible', 'visible');
-    } else if (hasGlApi) {
-      safePut(75, 'Contexte WebGL indisponible', 'unknown');
-    } else {
+      safePut(75, 'WebGL 1 disponible (WebGL 2 indisponible)', 'visible');
+    } else if (!hasGlApi) {
       safePut(75, 'API WebGL absente', 'absent');
+    } else {
+      safePut(
+        75,
+        creationError
+          ? 'Contexte non disponible (erreur création ou désactivé)'
+          : 'Contexte non disponible (désactivé ou sans rendu)',
+        'unknown'
+      );
     }
   } catch (_) {
     safePut(75, 'Indéterminé', 'unknown');
@@ -147,9 +196,9 @@ window.scanMedia = async function (put) {
 
   try {
     if (!gl) {
-      safePut(76, 'Contexte WebGL absent', 'absent');
+      safePut(76, hasGlApi ? 'Contexte WebGL non disponible' : 'API WebGL absente', hasGlApi ? 'unknown' : 'absent');
     } else {
-      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const dbg = typeof gl.getExtension === 'function' ? gl.getExtension('WEBGL_debug_renderer_info') : null;
       const unmasked = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : null;
       const baseRenderer = gl.getParameter(gl.RENDERER);
       const detailed = typeof unmasked === 'string' && unmasked.trim().length > 0;
@@ -158,7 +207,7 @@ window.scanMedia = async function (put) {
       } else if (typeof baseRenderer === 'string' && baseRenderer.trim().length > 0) {
         safePut(76, 'Chaînes génériques uniquement', 'info');
       } else {
-        safePut(76, 'Informations de rendu absentes', 'unknown');
+        safePut(76, 'Informations de rendu non exposées', 'info');
       }
     }
   } catch (_) {
@@ -167,7 +216,7 @@ window.scanMedia = async function (put) {
 
   try {
     if (!gl || typeof gl.getSupportedExtensions !== 'function') {
-      safePut(77, 'Contexte WebGL absent', 'absent');
+      safePut(77, hasGlApi ? 'Contexte WebGL non disponible' : 'API WebGL absente', hasGlApi ? 'unknown' : 'absent');
     } else {
       const exts = gl.getSupportedExtensions();
       const count = Array.isArray(exts) ? exts.length : 0;
@@ -179,7 +228,7 @@ window.scanMedia = async function (put) {
 
   try {
     if (!gl) {
-      safePut(78, 'Contexte WebGL absent', 'absent');
+      safePut(78, hasGlApi ? 'Contexte WebGL non disponible' : 'API WebGL absente', hasGlApi ? 'unknown' : 'absent');
     } else {
       const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
       const prec = typeof gl.getShaderPrecisionFormat === 'function'
@@ -195,26 +244,48 @@ window.scanMedia = async function (put) {
     safePut(78, 'Indéterminé', 'unknown');
   }
 
+  // Release temporary WebGL contexts cleanly to avoid exhausting browser context limits.
+  for (const ctx of [gl1, gl2]) {
+    try {
+      const lose = ctx && typeof ctx.getExtension === 'function' ? ctx.getExtension('WEBGL_lose_context') : null;
+      if (lose && typeof lose.loseContext === 'function') lose.loseContext();
+    } catch (_) {
+      // Ignore cleanup error.
+    }
+  }
+  gl1 = null;
+  gl2 = null;
+  gl = null;
+
   // --- 79..80 : WebGPU ---
   let gpuAdapter = null;
+  const hasGpuApi = Boolean(navigator.gpu && typeof navigator.gpu.requestAdapter === 'function');
   try {
-    if (!navigator.gpu || typeof navigator.gpu.requestAdapter !== 'function') {
+    if (!hasGpuApi) {
       safePut(79, 'API WebGPU absente', 'absent');
     } else {
-      gpuAdapter = await navigator.gpu.requestAdapter();
+      gpuAdapter = await withTimeout(navigator.gpu.requestAdapter(), 1200);
       if (gpuAdapter) {
         safePut(79, 'Adaptateur WebGPU accessible', 'visible');
       } else {
-        safePut(79, 'Adaptateur indisponible', 'unknown');
+        safePut(79, 'API présente, aucun adaptateur obtenu', 'unknown');
       }
     }
-  } catch (_) {
-    safePut(79, 'Adaptateur indisponible', 'unknown');
+  } catch (err) {
+    if (err && err.code === 'TIMEOUT') {
+      safePut(79, 'Délai dépassé (adaptateur indéterminé)', 'unknown');
+    } else if (isDeniedError(err)) {
+      safePut(79, 'Adaptateur refusé', 'blocked');
+    } else {
+      safePut(79, 'Adaptateur indisponible', 'unknown');
+    }
   }
 
   try {
-    if (!gpuAdapter) {
-      safePut(80, 'Adaptateur WebGPU indisponible', 'absent');
+    if (!hasGpuApi) {
+      safePut(80, 'API WebGPU absente', 'absent');
+    } else if (!gpuAdapter) {
+      safePut(80, 'Adaptateur non obtenu', 'unknown');
     } else {
       const featCount = gpuAdapter.features && typeof gpuAdapter.features.size === 'number'
         ? gpuAdapter.features.size
@@ -320,6 +391,7 @@ window.scanMedia = async function (put) {
   let audioRendered1 = null;
   let audioRate = null;
   let audioMaxCh = null;
+  let audioTimedOut = false;
 
   async function renderSynthAudio() {
     const ctx = new OfflineCtx(1, 256, 44100);
@@ -332,7 +404,7 @@ window.scanMedia = async function (put) {
     osc.frequency.value = 440;
     osc.connect(ctx.destination);
     osc.start(0);
-    const buf = await ctx.startRendering();
+    const buf = await withTimeout(ctx.startRendering(), 1500);
     return buf.getChannelData(0);
   }
 
@@ -341,15 +413,28 @@ window.scanMedia = async function (put) {
       safePut(86, 'API audio hors ligne absente', 'absent');
     } else {
       audioRendered1 = await renderSynthAudio();
-      safePut(86, audioRendered1 && audioRendered1.length > 0 ? 'Traitement synthétique possible' : 'Sortie audio vide', audioRendered1 && audioRendered1.length > 0 ? 'visible' : 'info');
+      safePut(
+        86,
+        audioRendered1 && audioRendered1.length > 0 ? 'Traitement synthétique possible' : 'Sortie audio vide',
+        audioRendered1 && audioRendered1.length > 0 ? 'visible' : 'info'
+      );
     }
-  } catch (_) {
-    safePut(86, 'Traitement audio impossible', 'unknown');
+  } catch (err) {
+    if (err && err.code === 'TIMEOUT') {
+      audioTimedOut = true;
+      safePut(86, 'Délai dépassé (traitement audio indéterminé)', 'unknown');
+    } else if (isDeniedError(err)) {
+      safePut(86, 'Traitement audio bloqué', 'blocked');
+    } else {
+      safePut(86, 'Traitement audio en échec', 'unknown');
+    }
   }
 
   try {
-    if (!OfflineCtx || audioRate === null) {
-      safePut(87, 'Paramètres audio indisponibles', 'absent');
+    if (!OfflineCtx) {
+      safePut(87, 'API audio absente', 'absent');
+    } else if (audioRate === null) {
+      safePut(87, 'Paramètres audio non obtenus', 'unknown');
     } else {
       const chTxt = audioMaxCh !== null ? ', max ' + audioMaxCh + ' canaux' : '';
       safePut(87, audioRate + ' Hz' + chTxt, 'visible');
@@ -359,8 +444,10 @@ window.scanMedia = async function (put) {
   }
 
   try {
-    if (!OfflineCtx || !audioRendered1) {
-      safePut(88, 'Calcul audio indisponible', 'absent');
+    if (!OfflineCtx) {
+      safePut(88, 'API audio absente', 'absent');
+    } else if (audioTimedOut || !audioRendered1) {
+      safePut(88, 'Calcul audio non concluant', 'unknown');
     } else {
       const audioRendered2 = await renderSynthAudio();
       let identical = audioRendered1.length === audioRendered2.length;
@@ -372,7 +459,7 @@ window.scanMedia = async function (put) {
     }
   } catch (_) {
     audioRendered1 = null;
-    safePut(88, 'Indéterminé', 'unknown');
+    safePut(88, 'Calcul audio non concluant', 'unknown');
   }
 
   // --- 89..91 : Codecs & synthèse vocale ---
@@ -436,7 +523,7 @@ window.scanMedia = async function (put) {
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') {
       safePut(92, 'API périphériques absente', 'absent');
     } else {
-      const devs = await navigator.mediaDevices.enumerateDevices();
+      const devs = await withTimeout(navigator.mediaDevices.enumerateDevices(), 1200);
       const kinds = new Set();
       let labeled = false;
       for (let i = 0; i < devs.length; i += 1) {
@@ -446,7 +533,7 @@ window.scanMedia = async function (put) {
         }
       }
       if (kinds.size === 0) {
-        safePut(92, 'Aucune catégorie exposée', 'info');
+        safePut(92, '0 périphérique listé (masqué ou absent)', 'info');
       } else {
         safePut(
           92,
@@ -455,8 +542,14 @@ window.scanMedia = async function (put) {
         );
       }
     }
-  } catch (_) {
-    safePut(92, 'Énumération impossible', 'unknown');
+  } catch (err) {
+    if (err && err.code === 'TIMEOUT') {
+      safePut(92, 'Délai dépassé (énumération indéterminée)', 'unknown');
+    } else if (isDeniedError(err)) {
+      safePut(92, 'Énumération refusée', 'blocked');
+    } else {
+      safePut(92, 'Énumération en échec', 'unknown');
+    }
   }
 
   async function reportMediaPerm(id, permName, label) {
@@ -466,15 +559,17 @@ window.scanMedia = async function (put) {
         safePut(id, 'API ' + label + ' absente', 'absent');
         return;
       }
-      const st = await queryPerm(permName);
-      if (st === 'denied') {
+      const q = await queryPerm(permName);
+      if (q.timedOut) {
+        safePut(id, 'Délai dépassé (statut indéterminé)', 'unknown');
+      } else if (q.state === 'denied') {
         safePut(id, 'Permission refusée', 'blocked');
-      } else if (st === 'granted') {
+      } else if (q.state === 'granted') {
         safePut(id, 'Autorisé (aucune capture)', 'visible');
-      } else if (st === 'prompt') {
+      } else if (q.state === 'prompt') {
         safePut(id, 'Demande possible (non ouverte)', 'info');
       } else {
-        safePut(id, 'API présente, statut non consultable', 'unknown');
+        safePut(id, 'API présente, statut non consultable sur ce moteur', 'unknown');
       }
     } catch (_) {
       safePut(id, 'Indéterminé', 'unknown');
@@ -488,15 +583,17 @@ window.scanMedia = async function (put) {
     if (!('geolocation' in navigator) || !navigator.geolocation) {
       safePut(95, 'API géolocalisation absente', 'absent');
     } else {
-      const st = await queryPerm('geolocation');
-      if (st === 'denied') {
+      const q = await queryPerm('geolocation');
+      if (q.timedOut) {
+        safePut(95, 'Délai dépassé (statut indéterminé)', 'unknown');
+      } else if (q.state === 'denied') {
         safePut(95, 'Permission refusée', 'blocked');
-      } else if (st === 'granted') {
+      } else if (q.state === 'granted') {
         safePut(95, 'Autorisée (position non lue)', 'visible');
-      } else if (st === 'prompt') {
+      } else if (q.state === 'prompt') {
         safePut(95, 'Demande possible (non sollicitée)', 'info');
       } else {
-        safePut(95, 'API présente, statut indéterminé', 'unknown');
+        safePut(95, 'API présente, statut non consultable', 'unknown');
       }
     }
   } catch (_) {
@@ -508,10 +605,17 @@ window.scanMedia = async function (put) {
       safePut(96, 'API notifications absente', 'absent');
     } else {
       const p = window.Notification.permission;
-      if (p === 'denied') safePut(96, 'Notifications refusées', 'blocked');
-      else if (p === 'granted') safePut(96, 'Autorisées (aucun envoi)', 'visible');
-      else if (p === 'default') safePut(96, 'Demande possible', 'info');
-      else safePut(96, 'Statut inconnu', 'unknown');
+      if (p === 'denied') {
+        safePut(96, 'Notifications refusées', 'blocked');
+      } else if (p === 'granted') {
+        safePut(96, 'Autorisées (aucun envoi)', 'visible');
+      } else if (p === 'default') {
+        const q = await queryPerm('notifications');
+        if (q.state === 'denied') safePut(96, 'Notifications refusées', 'blocked');
+        else safePut(96, 'Demande possible', 'info');
+      } else {
+        safePut(96, 'Statut inconnu', 'unknown');
+      }
     }
   } catch (_) {
     safePut(96, 'Indéterminé', 'unknown');
@@ -545,11 +649,12 @@ window.scanMedia = async function (put) {
     if (!navigator.clipboard) {
       safePut(100, 'API presse-papiers absente', 'absent');
     } else {
-      const st = await queryPerm('clipboard-read');
-      if (st === 'denied') safePut(100, 'Lecture refusée', 'blocked');
-      else if (st === 'granted') safePut(100, 'Lecture autorisée (non lue)', 'visible');
-      else if (st === 'prompt') safePut(100, 'Demande requise (non lue)', 'info');
-      else safePut(100, 'API présente, statut non consultable', 'info');
+      const q = await queryPerm('clipboard-read');
+      if (q.timedOut) safePut(100, 'Délai dépassé (statut indéterminé)', 'unknown');
+      else if (q.state === 'denied') safePut(100, 'Lecture refusée', 'blocked');
+      else if (q.state === 'granted') safePut(100, 'Lecture autorisée (non lue)', 'visible');
+      else if (q.state === 'prompt') safePut(100, 'Demande requise (non lue)', 'info');
+      else safePut(100, 'API présente, statut non consultable', 'unknown');
     }
   } catch (_) {
     safePut(100, 'Indéterminé', 'unknown');

@@ -1,10 +1,18 @@
 const labels={visible:'Exposé',blocked:'Refusé',absent:'Absent',info:'Constat',unknown:'Indéterminé',skip:'Non testé'}
-const skipped=id=>{
-  if([4,5,6].includes(id))return 'Nécessite une zone DNS témoin et un résolveur de référence.'
-  if([8,9,10,11].includes(id))return 'Aucune négociation ICE ni requête STUN lancée.'
-  if([12,13,14,54,55].includes(id))return 'Base de géolocalisation et de réseaux non configurée.'
-  if(id<=32)return backend?'Non observable sur cette requête.':'Ouvrir la version serveur de Dektès.'
-  return ({70:'Nécessite une visite sans JavaScript.',112:'Nécessite deux origines distinctes.',113:'Nécessite un témoin conservé entre sessions.',116:'Aucune ressource publicitaire de référence chargée.',118:'Aucune balise envoyée.',124:'Indiquer une IP attendue et utiliser un serveur distant.'})[id]||'Exécuter deux analyses comparables.'
+function skipped(id){
+  if([4,5,6].includes(id))return 'DNS · une zone de test faisant autorité est nécessaire. Le navigateur ne voit pas le résolveur final.'
+  if([8,9].includes(id))return 'WebRTC · activer le test ICE local dans les options avant l’analyse.'
+  if([10,11].includes(id))return 'UDP · nécessite un serveur STUN de confiance et une route autorisée.'
+  if([12,13,14,54,55].includes(id))return 'Réseau · aucune règle locale datée ne correspond à cette adresse.'
+  if(id===3)return 'Double pile · il faut deux destinations distinctes IPv4 et IPv6.'
+  if(id<=2)return backend?'IP · seule la famille observée par un frontal distant est mesurable.':'IP · le fichier autonome ne contacte aucun serveur.'
+  if(id===31)return 'Transport · les paramètres TCP du client ne sont pas transmis par le frontal.'
+  if([26,27].includes(id))return 'TLS · ouvrir via le frontal HTTPS configuré pour Dektès.'
+  if(id<=32||[70,105,116,118].includes(id))return backend?'Serveur · observation indisponible sur cette connexion.':'Serveur · lancer node server.mjs puis ouvrir http://127.0.0.1:8787.'
+  if(id===112)return 'Partitionnement · deux sites témoins distincts sont nécessaires.'
+  if(id===113)return 'Persistance · activer le témoin volontaire sur le serveur et revenir dans une nouvelle session.'
+  if(id===124)return 'Référence IP · saisir une adresse attendue sur un serveur distant.'
+  return 'Comparaison · relancer dans cet onglet pour obtenir une seconde mesure.'
 }
 async function scanNetwork(put,expected){
   const rtc=typeof RTCPeerConnection==='function'
@@ -40,11 +48,13 @@ async function scanNetwork(put,expected){
   put(21,hints.join(' · ')||'Non reçus',hints.length?'visible':'absent')
   put(25,data.proxy?'En-tête de relais présent':'Aucun en-tête de relais reçu','info')
   if(tls)put(26,tls,'info')
+  if(data.cipher)put(27,'Suite négociée · '+data.cipher,'info')
   if(protocol){
     put(28,protocol,'info')
     put(29,protocol.startsWith('HTTP/2')?'HTTP/2 utilisé, paramètres non mesurés':'HTTP/2 non observé sur cette requête','info')
     put(30,protocol.startsWith('HTTP/3')?'HTTP/3 utilisé':'HTTP/3 non observé sur cette requête','info')
   }
+  await scanHints(put)
 }
 const requestDone=req=>new Promise((resolve,reject)=>{
   req.onsuccess=()=>resolve(req.result)
@@ -99,4 +109,52 @@ async function scanStorage(put){
   else api(111,false)
   await Promise.all(jobs)
   put(127,cleaned+' suppressions vérifiées'+(errors?' · '+errors+' non confirmées':''),errors?'unknown':'info')
+}
+function clearWitness(){
+  try{document.cookie='dektes_visit=; Max-Age=0; SameSite=Strict; Path=/'}catch{}
+}
+async function scanOptions(put){
+  if(backend){
+    try{
+      const exists=()=>document.cookie.split(';').some(c=>c.trim()==='dektes_visit=test')
+      if(exists()){
+        clearWitness()
+        put(113,exists()?'Suppression du témoin non confirmée':'Témoin retrouvé puis supprimé · changement de session non vérifiable',exists()?'unknown':'info')
+      }else if($('persist').checked){
+        document.cookie='dektes_visit=test; Max-Age=900; SameSite=Strict; Path=/'
+        $('persist').checked=false
+        if(!exists())put(113,'Écriture du témoin non confirmée','unknown')
+        else put(113,'Témoin posé · rouvrir dans les 15 minutes puis analyser sans recocher.','skip')
+      }
+    }catch{put(113,'Cookie inaccessible','unknown')}
+  }
+  if(!$('ice').checked)return
+  let pc,timer
+  try{
+    if(typeof RTCPeerConnection!=='function'){
+      for(const id of [8,9])put(id,'WebRTC absent','absent')
+      return
+    }
+    const types=new Set()
+    let masked=false,numeric=false
+    pc=new RTCPeerConnection({iceServers:[]})
+    const complete=new Promise(resolve=>{
+      timer=setTimeout(()=>resolve(false),2700)
+      pc.onicecandidate=({candidate:c})=>{
+        if(!c){resolve(true);return}
+        if(['host','relay','srflx','prflx'].includes(c.type))types.add(c.type)
+        if(c.type==='host'&&c.address){
+          masked||=/\.local\.?$/i.test(c.address)
+          numeric||=/^[\da-f.:]+$/i.test(c.address)
+        }
+      }
+    })
+    pc.createDataChannel('diagnostic')
+    await pc.setLocalDescription(await pc.createOffer())
+    const finished=await complete
+    put(8,types.size?[...types].join(', ')+(finished?'':' · partiel'):finished?'Aucun candidat observable':'Délai dépassé',types.size?'visible':finished?'info':'unknown')
+    put(9,numeric?'Adresse numérique accessible, valeur ignorée':masked?'Nom local mDNS observé':'Aucun hôte lisible',numeric?'visible':masked?'info':'unknown')
+  }catch(e){
+    for(const id of [8,9])put(id,'Collecte locale impossible',e.name==='NotAllowedError'?'blocked':'unknown')
+  }finally{clearTimeout(timer);pc?.close()}
 }
