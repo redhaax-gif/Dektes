@@ -120,9 +120,37 @@ function summary(){
   }
   $('delta').textContent=base?(base[33].value===undefined?'Comparaison des états importés.':'Comparaison avec la première analyse de cet onglet.')+' Les écarts ne prouvent pas un gain d’anonymat.':'Sélectionnez un état pour filtrer les résultats. Relancez pour comparer.'
 }
+async function repeatBrowser(put){
+  const first=new Map()
+  await scanBrowser((id,value,state)=>{
+    first.set(id,{value,state})
+    put(id,value,state)
+  })
+  await new Promise(resolve=>setTimeout(resolve,80))
+  const second=new Map()
+  await scanBrowser((id,value,state)=>second.set(id,{value,state}))
+  let comparable=0,stable=0,visible=0,retained=0
+  const changes=[]
+  for(const [id,a] of first){
+    const b=second.get(id)
+    if(!b||[a.state,b.state].includes('unknown'))continue
+    comparable++
+    if(a.state===b.state&&a.value===b.value)stable++
+    else changes.push(catalogue[id-1].name)
+    if(a.state==='visible'){
+      visible++
+      if(b.state==='visible'&&a.value===b.value)retained++
+    }
+  }
+  const scope=' · deux lectures immédiates dans cet onglet'
+  put(119,stable+' mesures identiques sur '+comparable+scope+(changes.length?' · variations sur '+changes.join(', '):''),comparable?'info':'unknown')
+  put(121,retained+' valeurs exposées identiques sur '+visible+scope,visible?'info':'unknown')
+  put(123,comparable+' mesures comparables sur 35 du module navigateur'+scope,comparable===35?'info':'unknown')
+}
 async function scan(){
+  if($('run').disabled)return
   const expected=$('ip').value.trim()
-  if(expected&&!(/^[0-9a-f:.]+$/i.test(expected)&&(expected.includes(':')||(/^\d{1,3}(\.\d{1,3}){3}$/.test(expected)&&expected.split('.').every(x=>Number(x)<=255))))){
+  if(expected&&!(/^[0-9a-f:.]+$/i.test(expected)&&(expected.includes(':')||(/^\d{1,3}(\.\d{1,3}){3}$/.test(expected)&&expected.split('.').every(x=>Number(x)<=255&&String(Number(x))===x))))){
     $('status').textContent='Vérifiez le format de l’adresse IP.'
     return
   }
@@ -133,23 +161,26 @@ async function scan(){
     }
   }
   $('status').textContent='Analyse en cours…'
+  $('ice').disabled=$('persist').disabled=true
   for(const id of ['run','reset','import','ip'])$(id).disabled=true
   try{
     const results={}
     let done=false
     const put=(id,value,state)=>{if(!done&&valid(state))results[id]={value:String(value),state}}
     let timer
-    const tasks=[scanBrowser,scanMedia,scanStorage,scanNetwork,scanOptions,...(backend?[scanProbes]:[])].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
+    const tasks=[repeatBrowser,scanMedia,scanStorage,scanNetwork,scanOptions,...(backend?[scanProbes]:[])].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
     await Promise.race([Promise.allSettled(tasks),new Promise(resolve=>{timer=setTimeout(resolve,9000)})])
     clearTimeout(timer)
     for(const {id} of catalogue)if(!results[id]){
-      if((backend&&[15,16,17,18,19,20,21,23,24,25,70,116,118].includes(id))||id===7||(id>=33&&id<=103&&![54,55,70].includes(id))||(id>=104&&id<=117&&![112,113,116].includes(id))||id===127)
+      if((backend&&[15,16,17,18,19,20,21,23,24,25,70,116,118].includes(id))||id===7||(id>=33&&id<=103&&![54,55,70].includes(id))||(id>=104&&id<=117&&![112,113,116].includes(id))||[119,121,123,127].includes(id))
         put(id,'Erreur ou délai dépassé','unknown')
       else put(id,skipped(id),'skip')
     }
     const external=performance.getEntriesByType('resource').filter(e=>/^https?:/.test(e.name)&&new URL(e.name).origin!==location.origin)
     put(125,external.length+' ressource(s) tierce(s) dans Resource Timing',external.length?'visible':'info')
-    put(126,'Export limité aux états','info')
+    const report=reduced(results)
+    const clean=report.states.length===127&&report.states.every(valid)&&Object.keys(report).join(',')==='version,states'
+    put(126,clean?'Structure vérifiée · version et 127 états uniquement':'Structure non vérifiée',clean?'info':'unknown')
     if(!base&&current)base=current
     changed.clear()
     if(base){
@@ -160,21 +191,30 @@ async function scan(){
         if(![a.state,b.state].some(x=>['skip','unknown'].includes(x)))comparable++
       }
       const raw=base[33].value!==undefined
-      if(raw)put(119,changed.size+' différences sur les contrôles 1 à 118','info')
+
       put(120,raw?([33,58,59,28].some(id=>changed.has(id))?'Navigateur, fenêtre, densité ou protocole différent':'Aucun écart de contexte détecté'):'États seuls, contexte non vérifiable','info')
-      put(121,raw?'Voir le filtre Changements':'Valeurs brutes non importées',raw?'info':'skip')
+      if(raw){
+        const exposed=catalogue.filter(x=>x.id<=118&&base[x.id].state==='visible')
+        const same=exposed.filter(x=>!changed.has(x.id)).length
+        put(121,same+' valeurs exposées identiques sur '+exposed.length+' depuis la référence','info')
+      }
       put(123,comparable+' contrôles interprétables des deux côtés sur 118','info')
     }
-    put(122,'Voir la répartition des états','info')
+    const countState=s=>Object.values(results).filter(r=>r.state===s).length
+    put(122,'Calcul en cours','info')
+    put(122,(127-countState('skip')-countState('unknown'))+' interprétables · '+countState('unknown')+' incertains · '+countState('skip')+' non exécutés','info')
     done=true
     current=results
     showIP=false
     $('search').value=$('filter').value=''
     summary()
     render()
-    $('status').textContent='Analyse terminée · '+Object.values(results).filter(x=>!['unknown','skip'].includes(x.state)).length+' résultats interprétables sur '+catalogue.length
+    $('status').textContent='Sur 127 contrôles · '+results[122].value
     $('run').textContent='Relancer l’analyse ↗'
+  }catch{
+    $('status').textContent='Analyse interrompue. Aucun résultat de protection ne peut être déduit.'
   }finally{
+    $('ice').disabled=$('persist').disabled=false
     for(const id of ['run','reset','import','ip'])$(id).disabled=false
   }
 }

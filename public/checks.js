@@ -25,13 +25,28 @@ async function scanNetwork(put,expected){
     if(!r.ok)throw Error()
     data=await r.json()
   }catch{
-    for(const id of [1,2,15,16,17,18,19,20,21,23,24,25,28])put(id,'Serveur injoignable','unknown')
+    for(const id of [1,2,15,16,17,18,19,20,21,22,23,24,25,28,29,30,32])put(id,'Serveur injoignable','unknown')
     return
   }
   put(32,Math.round(performance.now()-started)+' ms pour la requête HTTP complète, traitement compris','info')
   const {headers:h,address,family,protocol,tls}=data
-  if(address){
+  if(address&&(/^(127\.|::1$|::ffff:127\.)/i.test(address))){
+    put(family===4?1:2,'Frontal sur la boucle locale · adresse publique inconnue','skip')
+  }else if(address){
     put(family===4?1:2,address,'visible')
+    if(data.network){
+      const {asn,operator,region,zone,type,languages,source,date}=data.network
+      const origin=' · estimation '+source+' ('+date+')'
+      put(12,'AS'+asn+' · '+operator+origin,'info')
+      put(13,region+' · '+zone+origin,'info')
+      put(14,type+origin,'info')
+      try{
+        const match=new Intl.DateTimeFormat().resolvedOptions().timeZone===zone
+        put(54,match?'Même fuseau déclaré et estimé':'Fuseaux différents · voyage ou réglage possible','info')
+        const lang=navigator.language.split('-')[0].toLowerCase()
+        if(lang)put(55,languages.includes(lang)?'Langue principale référencée pour la région':'Langue absente de cette liste régionale · indice non probant','info')
+      }catch{put(54,'Fuseau non comparable','unknown')}
+    }
     if(expected){
       const normalize=x=>x.includes(':')?new URL('http://['+x+']/').hostname:x
       try{

@@ -88,3 +88,25 @@ test('frontal HTTPS et demande de préférence',async()=>{
   const response=await query('/probe/hints',{...probe,'sec-ch-prefers-color-scheme':'dark'})
   assert.deepEqual(JSON.parse(response.body),{color:true})
 })
+import {networkLookup,loadNetworks} from '../networks.mjs'
+test('règles locales datées, IPv4 et IPv6, préfixe le plus spécifique',()=>{
+  const [sample]=loadNetworks('docs/networks.example.json')
+  const lookup=networkLookup([sample,{...sample,cidr:'192.0.2.128/25',asn:64497},{...sample,cidr:'2001:db8::/32'}])
+  assert.equal(lookup('192.0.2.1').asn,64496)
+  assert.equal(lookup('192.0.2.129').asn,64497)
+  assert.equal(lookup('2001:db8::1').asn,64496)
+  assert.equal(lookup('127.0.0.1'),null)
+  assert.equal(lookup(null),null)
+  assert.throws(()=>networkLookup([{...sample,cidr:'192.0.2.0/33'}]))
+  assert.throws(()=>networkLookup([{...sample,zone:'x/invalid'}]))
+})
+test('réseau configuré sur le frontal, aucun CIDR divulgué',async()=>{
+  const front=application('https://scan.example',loadNetworks('docs/networks.example.json'))
+  front.listen(0,'127.0.0.1')
+  await once(front,'listening')
+  try{
+    const {body}=await query(api,{...probe,host:'scan.example','x-dektes-ip':'192.0.2.9'},'GET',front)
+    assert.equal(JSON.parse(body).network.asn,64496)
+    assert.doesNotMatch(body,/cidr/)
+  }finally{front.close()}
+})

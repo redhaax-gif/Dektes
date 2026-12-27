@@ -1,10 +1,12 @@
+import {networkLookup,loadNetworks} from './networks.mjs'
 import {fixtures} from './probes.mjs'
 import {createServer} from 'node:http'
 import {isIP} from 'node:net'
 import {fileURLToPath} from 'node:url'
 import {build} from './build.mjs'
 
-export function application(origin=''){
+export function application(origin='',networks=[]){
+  const lookup=networkLookup(networks)
   if(origin && (!origin.startsWith('https://') || new URL(origin).origin!==origin)) throw Error('PUBLIC_ORIGIN doit être une origine HTTPS sans barre finale')
   const probe=fixtures()
   const page=build(true)
@@ -39,13 +41,13 @@ export function application(origin=''){
       if(h[key])headers[key]=h[key].slice(0,512)
     }
     res.setHeader('Content-Type','application/json')
-    res.end(JSON.stringify({headers,cipher:origin&&/^TLS_[A-Z0-9_]{3,90}$/.test(cipher)?cipher:null,address,family:isIP(address),referrer:!!h.referer,
+    res.end(JSON.stringify({headers,network:lookup(address),cipher:origin&&/^TLS_[A-Z0-9_]{3,90}$/.test(cipher)?cipher:null,address,family:isIP(address),referrer:!!h.referer,
       proxy:!!(h.forwarded||h['x-forwarded-for']||h.via),
       protocol:origin ? (/^HTTP\/[123](\.\d)?$/.test(conn)?conn:null) : 'HTTP/'+req.httpVersion,
       tls:origin && /^(tls)?1\.[23]$/i.test(tls)?tls:null}))
   })
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
-  const server=application(process.env.PUBLIC_ORIGIN)
+  const server=application(process.env.PUBLIC_ORIGIN,loadNetworks(process.env.NETWORKS_FILE))
   server.listen(Number(process.env.PORT??8787),'127.0.0.1',()=>console.log('Dektès · '+(process.env.PUBLIC_ORIGIN||'http://127.0.0.1:'+server.address().port)))
 }

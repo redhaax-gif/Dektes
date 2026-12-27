@@ -65,6 +65,12 @@ try{
       }
     }
     assert.equal(states.length,127)
+    const expectedSkips=http?[1,2,3,4,5,6,8,9,10,11,12,13,14,26,27,31,54,55,112,113,120,124]:
+      [1,2,3,4,5,6,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,54,55,70,105,112,113,116,118,120,124]
+    assert.deepEqual(states.flatMap((s,i)=>s==='skip'?[i+1]:[]),expectedSkips)
+    assert.equal(await run("current[119].state"),'info')
+    assert.equal(await run("current[126].state"),'info')
+    assert.equal(await run("document.querySelectorAll('#reasons details').length>0"),true)
     assert.equal(await run("current[33].state"),'visible')
     assert.equal(await run("current[15].state"),http?'visible':'skip')
     assert.equal(await run("current[125].value.startsWith('0 ')"),true)
