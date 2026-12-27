@@ -1,0 +1,201 @@
+const $=id=>document.getElementById(id)
+const el=(tag,text='',cls='')=>{
+  const node=document.createElement(tag)
+  node.textContent=text
+  node.className=cls
+  return node
+}
+for(let i=0;i<32;i++){
+  const ring=document.createElementNS('http://www.w3.org/2000/svg','ellipse')
+  const r=17+i*4
+  for(const [k,v] of Object.entries({rx:r,ry:r*(1.3-i*.022),fill:'none',stroke:i%6?'#88b6a6':'#ffbf73','stroke-width':i%6?.85:1.55,transform:'rotate('+(i*4-46)+')'}))ring.setAttribute(k,v)
+  $('print').append(ring)
+}
+$('mode').textContent=backend?'Sonde serveur':'Analyse locale'
+$('route').hidden=!backend
+if(backend)$('intro').textContent='Comparez les données accessibles à une page et les en-têtes reçus par ce serveur. Les mesures du navigateur restent dans cet onglet.'
+$('about').onclick=()=>$('help').showModal()
+const groups=[...new Set(catalogue.map(x=>x.group))]
+const fold=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+const valid=s=>typeof s==='string'&&Object.hasOwn(labels,s)
+let current,base,changed=new Set(),showIP=false
+const reduced=results=>({version:1,states:catalogue.map(({id})=>results[id].state)})
+function parseReport(str){
+  const r=JSON.parse(str)
+  if(r?.version!==1||!Array.isArray(r.states)||r.states.length!==catalogue.length||!r.states.every(valid))throw Error()
+  return Object.fromEntries(r.states.map((state,i)=>[i+1,{state}]))
+}
+function render(){
+  const q=fold($('search').value.trim()),f=$('filter').value
+  const root=$('list')
+  const expanded=[...root.querySelectorAll('details[open]')].map(d=>d.id)
+  root.replaceChildren()
+  let total=0
+  for(const [i,group] of groups.entries()){
+    const rows=catalogue.filter(x=>x.group===group&&fold(x.name+' '+group+' '+x.note).includes(q)&&
+      (!f||(f==='priority'?x.priority==='Prioritaire':f==='diff'?changed.has(x.id):current?.[x.id].state===f)))
+    if(!rows.length)continue
+    total+=rows.length
+    const box=el('details','','family'),head=el('summary')
+    box.id='g'+i
+    box.open=!!(q||f)||expanded.includes(box.id)
+    const seen=rows.filter(x=>current?.[x.id].state==='visible').length
+    head.append(el('span',String(i+1).padStart(2,'0'),'num'),el('span',group),el('small',(current?seen+' exposé(s) / ':'')+rows.length))
+    box.append(head)
+    for(const x of rows){
+      const d=el('details','','item'),s=el('summary'),v=current?.[x.id]
+      d.id='c'+x.id
+      d.open=expanded.includes(d.id)
+      const sensitive=v&&x.id<=2&&v.state==='visible'
+      s.append(el('span',x.name),el('span',sensitive&&!showIP?'Adresse masquée':v?.value??x.mode,'value'),el('em',v?labels[v.state]:x.priority,v?.state))
+      d.append(s)
+      if(changed.has(x.id))d.append(el('p','Changement · '+labels[base[x.id].state]+' → '+labels[v.state]+(base[x.id].state===v.state?' (valeur différente)':'')))
+      if(changed.has(x.id)&&x.id>2&&base[x.id].value!==undefined)
+        d.append(el('p','Première analyse · '+base[x.id].value))
+      if(sensitive){
+        const toggle=el('button',showIP?'Masquer mon IP':'Afficher mon IP')
+        toggle.onclick=()=>{showIP=!showIP;render()}
+        d.append(toggle)
+      }
+      d.append(el('p',x.note))
+      box.append(d)
+    }
+    root.append(box)
+  }
+  $('heading').textContent=(current?'Résultats':'Contrôles disponibles')+' · '+total
+  if(!total)root.append(el('p','Aucun contrôle pour cette sélection.'))
+}
+$('search').oninput=render
+$('filter').onchange=render
+function summary(){
+  $('balance').hidden=false
+  const findings=$('findings')
+  findings.replaceChildren()
+  function explain(id,message){
+    const link=el('button',message+' →')
+    link.onclick=()=>{
+      $('filter').value=$('search').value=''
+      render()
+      const item=$('c'+id)
+      item.parentNode.open=item.open=true
+      item.firstChild.focus()
+      item.scrollIntoView({block:'center'})
+    }
+    findings.append(link)
+  }
+  if(current[124].state!=='skip')explain(124,current[124].value)
+  else if($('ip').value.trim())explain(124,'Adresse attendue non vérifiée')
+  for(const id of [93,94,95]){
+    if(current[id].state==='visible')explain(id,catalogue[id-1].name+' · permission déjà accordée')
+  }
+  if(current[127].state==='unknown')explain(127,'Nettoyage à vérifier')
+  if(current[125].state==='visible')explain(125,'Ressource tierce observée')
+  if(backend&&current[15].state==='unknown')explain(15,'Sonde HTTP indisponible')
+  if(current[15].state==='visible'&&navigator.userAgent!==current[15].value)
+    explain(15,'Agent HTTP différent de celui lu dans la page')
+  $('counts').replaceChildren()
+  $('filter').length=2
+  for(const [state,title] of Object.entries({...labels,diff:'Changements'})){
+    if(state==='diff'&&!base)continue
+    const n=state==='diff'?changed.size:Object.values(current).filter(x=>x.state===state).length
+    $('filter').add(new Option(title,state))
+    const b=el('button',title+' · '+n,state)
+    b.onclick=()=>{$('filter').value=$('filter').value===state?'':state;render()}
+    $('counts').append(b)
+  }
+  $('delta').textContent=base?(base[33].value===undefined?'Comparaison des états importés.':'Comparaison avec la première analyse de cet onglet.')+' Les écarts ne prouvent pas un gain d’anonymat.':'Sélectionnez un état pour filtrer les résultats. Relancez pour comparer.'
+}
+async function scan(){
+  const expected=$('ip').value.trim()
+  if(expected&&!(/^[0-9a-f:.]+$/i.test(expected)&&(expected.includes(':')||(/^\d{1,3}(\.\d{1,3}){3}$/.test(expected)&&expected.split('.').every(x=>Number(x)<=255))))){
+    $('status').textContent='Vérifiez le format de l’adresse IP.'
+    return
+  }
+  if(expected.includes(':')){
+    try{new URL('http://['+expected+']/')}catch{
+      $('status').textContent='Vérifiez le format IPv6.'
+      return
+    }
+  }
+  $('status').textContent='Analyse en cours…'
+  for(const id of ['run','reset','import','ip'])$(id).disabled=true
+  try{
+    const results={}
+    let done=false
+    const put=(id,value,state)=>{if(!done&&valid(state))results[id]={value:String(value),state}}
+    let timer
+    const tasks=[scanBrowser,scanMedia,scanStorage,scanNetwork].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
+    await Promise.race([Promise.allSettled(tasks),new Promise(resolve=>{timer=setTimeout(resolve,9000)})])
+    clearTimeout(timer)
+    for(const {id} of catalogue)if(!results[id]){
+      if((backend&&[15,16,17,18,19,20,21,23,24,25].includes(id))||id===7||(id>=33&&id<=103&&![54,55,70].includes(id))||(id>=104&&id<=117&&![112,113,116].includes(id))||id===127)
+        put(id,'Erreur ou délai dépassé','unknown')
+      else put(id,skipped(id),'skip')
+    }
+    const external=performance.getEntriesByType('resource').filter(e=>/^https?:/.test(e.name)&&new URL(e.name).origin!==location.origin)
+    put(125,external.length+' ressource(s) tierce(s) dans Resource Timing',external.length?'visible':'info')
+    put(126,'Export limité aux états','info')
+    if(!base&&current)base=current
+    changed.clear()
+    if(base){
+      let comparable=0
+      for(let id=1;id<=118;id++){
+        const a=base[id],b=results[id]
+        if(a.state!==b.state||a.value!==undefined&&a.value!==b.value)changed.add(id)
+        if(![a.state,b.state].some(x=>['skip','unknown'].includes(x)))comparable++
+      }
+      const raw=base[33].value!==undefined
+      if(raw)put(119,changed.size+' différences sur les contrôles 1 à 118','info')
+      put(120,raw?([33,58,59,28].some(id=>changed.has(id))?'Navigateur, fenêtre, densité ou protocole différent':'Aucun écart de contexte détecté'):'États seuls, contexte non vérifiable','info')
+      put(121,raw?'Voir le filtre Changements':'Valeurs brutes non importées',raw?'info':'skip')
+      put(123,comparable+' contrôles interprétables des deux côtés sur 118','info')
+    }
+    put(122,'Voir la répartition des états','info')
+    done=true
+    current=results
+    showIP=false
+    $('search').value=$('filter').value=''
+    summary()
+    render()
+    $('status').textContent='Analyse terminée · '+Object.values(results).filter(x=>!['unknown','skip'].includes(x.state)).length+' résultats interprétables sur '+catalogue.length
+    $('run').textContent='Relancer l’analyse ↗'
+  }finally{
+    for(const id of ['run','reset','import','ip'])$(id).disabled=false
+  }
+}
+$('run').onclick=scan
+$('reset').onclick=()=>{
+  base=current=null
+  changed.clear()
+  showIP=false
+  $('ip').value=$('search').value=$('filter').value=$('status').textContent=''
+  $('balance').hidden=true
+  $('counts').replaceChildren()
+  $('findings').replaceChildren()
+  $('delta').textContent=''
+  $('filter').length=2
+  $('run').textContent='Lancer l’analyse ↗'
+  $('list').replaceChildren()
+  render()
+}
+$('import').onclick=()=>$('file').click()
+$('file').onchange=async()=>{
+  const file=$('file').files[0]
+  $('file').value=''
+  if(!file)return
+  try{
+    if(file.size>8192)throw Error()
+    const parsed=parseReport(await file.text())
+    $('reset').click()
+    base=parsed
+    $('status').textContent='Référence importée. Lancez une analyse pour comparer les états.'
+  }catch{$('status').textContent='Ce fichier n’est pas un rapport Dektès compatible.'}
+}
+$('save').onclick=()=>{
+  const a=el('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(reduced(current))],{type:'application/json'}))
+  a.download='dektes.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+render()

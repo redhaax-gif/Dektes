@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Dektès — Diagnostic de confidentialité</title>
+<link rel="icon" href="data:,">
+<style>/*STYLE*/</style>
+<body>
+<header><div class="wrap bar">
+<strong><svg width="39" height="32" viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><path d="M1 16Q21 -9 41 16Q21 41 1 16Z"/><circle cx="21" cy="16" r="8"/><circle cx="21" cy="16" r="2" fill="currentColor"/></svg>Dektès</strong>
+<span id="mode"></span><button id="about">Comment ça marche ?</button></div></header>
+<main class="wrap">
+<section class="hero">
+<svg id="print" viewBox="-180 -150 360 300" aria-hidden="true"></svg>
+<div class="eyebrow">Diagnostic de confidentialité</div>
+<h1>Que révèle votre navigateur ?</h1>
+<p id="intro">Examinez les informations accessibles à une page web, puis comparez deux configurations. Les résultats restent dans cet onglet.</p>
+<button id="run">Lancer l’analyse <b>↗</b></button>
+<button id="import">Importer une référence</button><input id="file" type="file" accept=".json" hidden>
+<details id="route" hidden><summary>Vérifier une IP de sortie attendue</summary><input id="ip" placeholder="IPv4 ou IPv6" aria-label="Adresse attendue" autocomplete="off"> Comparaison locale</details>
+<div id="status" role="status"></div>
+</section>
+<noscript>Activez JavaScript pour lancer une analyse.</noscript>
+<section id="balance" hidden>
+<div id="findings"></div>
+<div id="counts"></div>
+<p id="delta"></p>
+<button id="save">Exporter les états (.json)</button><button id="reset">Effacer le bilan</button>
+</section>
+<div class="tools">
+<h2 id="heading">Contrôles disponibles</h2>
+<input type="search" id="search" aria-label="Rechercher un contrôle" placeholder="Rechercher…">
+<select id="filter" aria-label="Filtrer les résultats"><option value="">Tous les contrôles</option><option value="priority">Prioritaires</option></select>
+</div>
+<div id="list"></div>
+<footer>Dektès &nbsp; / &nbsp; Logiciel libre · GPLv3</footer>
+</main>
+<dialog id="help"><form method="dialog"><button>Fermer</button></form>
+<h2>Lire le bilan</h2>
+<p>Une donnée exposée est accessible dans ce contexte. Cela ne prouve ni une fuite vers un tiers ni votre identification. « Refusé » indique un refus observé. « Absent » signifie que le signal manque. Un constat apporte du contexte.</p>
+<p>Un résultat indéterminé ou non testé ne prouve aucune protection. Ouvrez chaque ligne pour consulter le critère du catalogue. Certaines mesures sont partielles.</p>
+<h3>Comparer deux configurations</h3>
+<p>Relancez dans cet onglet pour comparer les valeurs à la première analyse. Pour changer de profil, exportez les états puis importez le fichier dans l’autre profil. Seuls les changements d’état seront comparés. Gardez la même taille de fenêtre et la même version du navigateur.</p>
+<h3>Confidentialité</h3>
+<p>Aucun site de test tiers. Les essais créent puis suppriment des témoins de stockage. Une fermeture brutale peut en laisser. La caméra, le micro et la position ne sont jamais activés. Les résultats affichés et les fichiers exportés peuvent être sensibles.</p>
+<p>Un hébergeur voit les requêtes habituelles, dont votre adresse réseau. Pour travailler hors ligne, utilisez le fichier autonome.</p>
+</dialog>
+<script>/*APP*/</script>
+</body></html>

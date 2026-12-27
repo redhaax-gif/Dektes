@@ -1,0 +1,11 @@
+# Confidentialité et limites
+
+Dektès sert à examiner son propre navigateur. Chaque mesure indique ce que la page peut observer dans son origine. Les valeurs dépendent du moteur, du profil, des permissions, de la fenêtre et du moment. Le catalogue décrit les objectifs complets. La valeur de chaque ligne indique la portée du résultat actuel.
+
+- Aucun compte, pisteur, appel à un site tiers, identifiant d’empreinte global ou enregistrement serveur des bilans. Le code de la page, le navigateur, les extensions et l’hébergeur doivent être dignes de confiance.
+- L’analyse teste des capacités et des rendus synthétiques. Elle ne demande pas l’accès au micro, à la caméra, à la position ni au contenu du presse-papiers. La présence d’une API ne signifie pas que son utilisation serait autorisée.
+- Les témoins utilisent des noms aléatoires. Le nettoyage est tenté même en cas d’erreur. Une interruption peut laisser des entrées préfixées dektes_ dans le stockage de cette origine. Utiliser un profil temporaire pour les tests sensibles.
+- Une sonde HTTP décrit une requête fetch. Les en-têtes peuvent différer de ceux de la navigation initiale. En mode public, le frontal reçoit les adresses et les en-têtes réseau ordinaires. L’API renvoie uniquement une sélection au navigateur. Les adresses de relais déclarées par le client ne font pas autorité. La machine du frontal et ses utilisateurs locaux appartiennent au périmètre de confiance.
+- Les paramètres fins TCP, HTTP/2 et TLS, les résolveurs DNS, la double pile forcée, les candidats ICE, la géolocalisation IP, la persistance entre visites, le partitionnement intersites et la réception de balises ne sont pas établis. Resource Timing ne remplace pas une capture de paquets. Une requête lente ne prouve pas l’existence d’un proxy.
+- Le serveur refuse les autres hôtes et les requêtes de sonde sans en-tête spécifique. Il n’autorise aucun accès CORS. Il ne contient pas de service de collecte de rapports. La version statique requiert un hébergement configuré pour empêcher son intégration en iframe si cette protection est souhaitée.
+- Une comparaison importée n’authentifie pas son auteur. Les états sont validés et rendus comme texte. Le bilan ne mesure ni l’unicité dans une population ni une probabilité d’anonymat.

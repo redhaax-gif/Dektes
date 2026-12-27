@@ -1,0 +1,116 @@
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import assert from 'node:assert/strict'
+import {application} from '../server.mjs'
+const app=application()
+app.listen(0,'127.0.0.1')
+await once(app,'listening')
+const dir=mkdtempSync(join(tmpdir(),'dektes-'))
+const ff=spawn(process.env.FIREFOX||'/usr/lib/firefox/firefox',['--headless','--no-remote','--profile',dir,'--remote-debugging-port','0'],{stdio:['ignore','ignore','pipe']})
+let socket
+try{
+  const addr=await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('Firefox inaccessible')),12000)
+    ff.stderr.on('data',data=>{
+      const match=data.toString().match(/ws:\/\/[^\s]+/)
+      if(match){clearTimeout(timer);resolve(match[0])}
+    })
+  })
+  socket=new WebSocket(addr+'/session')
+  await once(socket,'open')
+  let id=0
+  async function send(method,params={}){
+    socket.send(JSON.stringify({id:++id,method,params}))
+    for(;;){
+      const [m]=await once(socket,'message',{signal:AbortSignal.timeout(16000)})
+      const reply=JSON.parse(m.data)
+      if(reply.id!==id)continue
+      if(reply.error)throw Error(reply.message)
+      return reply.result
+    }
+  }
+  await send('session.new',{capabilities:{}})
+  const {context}=await send('browsingContext.create',{type:'tab'})
+  async function run(expression){
+    const r=await send('script.evaluate',{expression,target:{context},awaitPromise:true})
+    if(r.exceptionDetails)throw Error(r.exceptionDetails.text)
+    return r.result.value
+  }
+  for(const url of [new URL('../dist/index.html',import.meta.url).href,'http://127.0.0.1:'+app.address().port+'/']){
+    await send('browsingContext.navigate',{context,url,wait:'complete'})
+    const http=url.startsWith('http')
+    assert.equal(await run("document.querySelectorAll('.item').length"),127)
+    assert.equal(await run("typeof current"),'undefined')
+    for(const width of [1150,390]){
+      await send('browsingContext.setViewport',{context,viewport:{width,height:840}})
+      assert.equal(await run("document.documentElement.scrollWidth<=innerWidth"),true)
+      if(process.env.PREVIEW&&!http)writeFileSync(process.env.PREVIEW+width+'.png',Buffer.from((await send('browsingContext.captureScreenshot',{context})).data,'base64'))
+    }
+    if(http){
+      await run("$('ip').value='::::';scan()")
+      assert.equal(await run("$('status').textContent.includes('IPv6')"),true)
+      await run("$('ip').value=''")
+    }
+    await run('scan()')
+    console.log(url.split(':')[0],await run("$('status').textContent"),await run("JSON.stringify(Object.keys(current).filter(i=>current[i].value==='Erreur ou délai dépassé'))"))
+    assert.equal(await run("current[33].state"),'visible')
+    assert.equal(await run("current[15].state"),http?'visible':'skip')
+    assert.equal(await run("current[125].value.startsWith('0 ')"),true)
+    assert.equal(await run("Object.values(current).some(v=>v.value==='Erreur ou délai dépassé')"),false)
+    assert.equal(await run("Object.keys(localStorage).some(k=>k.startsWith('dektes_'))"),false)
+    if(http){
+      assert.equal(await run("current[127].state"),'info')
+      assert.equal(await run("document.cookie.includes('dektes_')"),false)
+      assert.equal(await run("caches.keys().then(keys=>keys.length)"),0)
+    }
+    assert.equal(await run("Object.keys(parseReport(JSON.stringify(reduced(current)))).length"),127)
+    assert.equal(await run("JSON.stringify(reduced(current)).includes('Firefox')"),false)
+    assert.equal(await run("(()=>{try{parseReport('{}');return false}catch{return true}})()"),true)
+    await run("$('search').value='ecran';render()")
+    assert.equal(await run("document.querySelectorAll('.item').length>0 && document.querySelectorAll('.item').length<127"),true)
+    await send('browsingContext.setViewport',{context,viewport:{width:950,height:750}})
+    await run('scan()')
+    assert.equal(await run('changed.has(58)'),true)
+    await run("$('filter').value='diff';render()")
+    assert.equal(await run("document.querySelectorAll('.item').length===changed.size"),true)
+    for(const filter of ['visible','absent','blocked','info','skip','unknown']){
+      await run("$('filter').value='"+filter+"';render()")
+      assert.equal(await run("document.querySelectorAll('.item').length===Object.values(current).filter(x=>x.state===$('filter').value).length"),true)
+    }
+    await send('browsingContext.setViewport',{context,viewport:{width:320,height:680}})
+    await run("$('filter').value='';render();document.querySelectorAll('details').forEach(x=>x.open=true)")
+    assert.equal(await run("document.documentElement.scrollWidth<=innerWidth"),true)
+    const saved=await run('JSON.stringify(reduced(current))')
+    const report=join(dir,'report.json')
+    const input=(await send('script.evaluate',{expression:"$('file')",target:{context},awaitPromise:false})).result
+    for(const text of ['{"version":1,"states":["<img>"]}',saved]){
+      writeFileSync(report,text)
+      await run("$('status').textContent=''")
+      await send('input.setFiles',{context,element:{sharedId:input.sharedId},files:[report]})
+      for(let i=0;i<60&&!await run("$('status').textContent");i++)await new Promise(r=>setTimeout(r,25))
+      const status=await run("$('status').textContent")
+      assert.ok(status.includes(text===saved?'Référence importée':'compatible'),status)
+    }
+    await run('scan()')
+    assert.equal(await run('base[33].value===undefined'),true)
+    assert.equal(await run("current[120].value.includes('États seuls')"),true)
+    if(http){
+      await new Promise(resolve=>app.close(resolve))
+      await run('scan()')
+      assert.equal(await run("current[15].state"),'unknown')
+      assert.equal(await run("current[33].state"),'visible')
+      assert.equal(await run("$('findings').textContent.includes('indisponible')"),true)
+    }
+    await run("$('reset').click()")
+    assert.equal(await run("!current&&!base&&$('balance').hidden"),true)
+  }
+  console.log('Firefox OK')
+}finally{
+  socket?.close()
+  app.close()
+  if(ff.exitCode===null){ff.kill();await once(ff,'exit')}
+  rmSync(dir,{recursive:true,force:true})
+}

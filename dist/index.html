@@ -1,0 +1,1606 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Dektès — Diagnostic de confidentialité</title>
+<link rel="icon" href="data:,">
+<style>*{box-sizing:border-box}
+:root{--ink:#112f30;--muted:#516965;--rule:#d8dcd4;--gold:#ffbf73}
+body{margin:0;background:#f7f6f1;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+.wrap{width:min(1100px,92%);margin:auto}
+.bar,.tools,strong,#counts,summary{display:flex;align-items:center;gap:14px}
+.bar{height:88px}
+strong,h1,h2{font-family:Georgia,serif;letter-spacing:-.04em}
+strong{font-size:33px;gap:10px;margin-right:auto}
+#mode,.eyebrow,footer{font:bold 12px monospace;text-transform:uppercase;letter-spacing:.1em}
+#mode{color:#22695a;border-right:1px solid var(--rule);padding-right:22px}
+.hero{background:var(--ink);color:#fffdf2;padding:44px 5%;position:relative;isolation:isolate;border-radius:16px;overflow:hidden;border-top:4px solid var(--gold)}
+#print{position:absolute;height:106%;width:36%;right:0;top:-3%;z-index:-1}
+.eyebrow{color:var(--gold);letter-spacing:.16em}
+h1{font-size:clamp(34px,4.2vw,54px);line-height:1.04;font-weight:400;margin:17px 0}
+.hero p{max-width:min(66%,590px);color:#d1dfd9;margin:0 0 25px}
+button,input,select{font:inherit;font-size:14px;color:inherit;padding:10px 14px;border:1px solid var(--rule);border-radius:7px;background:white;max-width:100%}
+button,summary,select{cursor:pointer}
+button{background:none;border-color:transparent;font-weight:600}
+button:hover,summary:hover{ text-decoration:underline}
+button:disabled{opacity:.6;cursor:wait}
+#run{color:#142f30;background:var(--gold);padding:12px 20px;font-size:16px}
+b{padding-left:16px}
+#route,#status:not(:empty){font-size:14px;margin-top:16px}
+#ip{color:var(--ink);margin-top:8px}
+.tools{margin:31px 0 16px;flex-wrap:wrap}
+h2{font-size:29px;font-weight:400;margin:0 auto 0 0}
+#list{border-bottom:1px solid var(--rule)}
+.family{border-top:1px solid var(--rule)}
+summary{list-style:none;padding:17px 6px;font-weight:600}
+summary::-webkit-details-marker{display:none}
+summary:after{content:'+';font:22px monospace;color:#2d6d5e}
+details[open]>summary:after{content:'−'}
+summary small{margin-left:auto;color:var(--muted);font:13px monospace}
+.num{font:14px monospace;color:#337568;width:38px}
+.item{background:white;border-top:1px solid #eeefe9;padding:0 16px;font-size:14px}
+.item summary{padding:13px 0;display:grid;grid-template-columns:32% 1fr auto 18px;font-weight:500;overflow-wrap:anywhere}
+.item p{margin:0;color:var(--muted);padding:0 0 20px;max-width:750px}
+.value{font-size:13px;color:var(--muted);min-width:0}
+em{font:600 12px system-ui;border-radius:5px;padding:5px 8px;background:#eff1ed;color:#475959}
+.visible{background:#ffead0;color:#864411}
+.blocked{background:#d6eee7;color:#19574a}
+.unknown{background:#f8e3df;color:#853937}
+#balance{padding:16px 0;border-bottom:1px solid var(--rule)}
+#counts{flex-wrap:wrap;gap:6px}
+#counts button,#save{background:white;border-color:var(--rule)}
+#delta{font-size:15px}
+footer{padding:40px 0;color:var(--muted)}
+dialog{max-width:min(92%,620px);border:0;border-radius:12px;color:var(--ink);padding:26px}
+dialog::backdrop{background:#102e30aa}
+form{float:right}
+[hidden]{display:none!important}
+@media(max-width:850px){
+#print{opacity:.15;width:70%;right:-18%}
+.hero p{max-width:100%}
+.tools h2{width:100%}
+.item summary{grid-template-columns:1fr auto 12px;gap:6px}
+.value{grid-row:2;grid-column:1/-1}
+#mode{display:none}
+}
+@media(max-width:540px){
+.bar{height:72px;gap:2px}
+.bar button{padding:6px;font-size:12px}
+strong{font-size:26px;gap:4px}
+.hero{padding:28px 20px}
+.hero button{width:100%}
+.tools{gap:7px}
+.tools input,.tools select{width:48%;min-width:0;padding:9px}
+summary{gap:8px;font-size:14px}
+.num{width:20px}
+summary small{font-size:11px;text-align:right}
+}
+
+#findings:not(:empty){border-left:3px solid #c57d2a;background:#fff0d9;margin-bottom:16px}
+#findings button{text-align:left}
+.item p{overflow-wrap:anywhere}
+</style>
+<body>
+<header><div class="wrap bar">
+<strong><svg width="39" height="32" viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><path d="M1 16Q21 -9 41 16Q21 41 1 16Z"/><circle cx="21" cy="16" r="8"/><circle cx="21" cy="16" r="2" fill="currentColor"/></svg>Dektès</strong>
+<span id="mode"></span><button id="about">Comment ça marche ?</button></div></header>
+<main class="wrap">
+<section class="hero">
+<svg id="print" viewBox="-180 -150 360 300" aria-hidden="true"></svg>
+<div class="eyebrow">Diagnostic de confidentialité</div>
+<h1>Que révèle votre navigateur ?</h1>
+<p id="intro">Examinez les informations accessibles à une page web, puis comparez deux configurations. Les résultats restent dans cet onglet.</p>
+<button id="run">Lancer l’analyse <b>↗</b></button>
+<button id="import">Importer une référence</button><input id="file" type="file" accept=".json" hidden>
+<details id="route" hidden><summary>Vérifier une IP de sortie attendue</summary><input id="ip" placeholder="IPv4 ou IPv6" aria-label="Adresse attendue" autocomplete="off"> Comparaison locale</details>
+<div id="status" role="status"></div>
+</section>
+<noscript>Activez JavaScript pour lancer une analyse.</noscript>
+<section id="balance" hidden>
+<div id="findings"></div>
+<div id="counts"></div>
+<p id="delta"></p>
+<button id="save">Exporter les états (.json)</button><button id="reset">Effacer le bilan</button>
+</section>
+<div class="tools">
+<h2 id="heading">Contrôles disponibles</h2>
+<input type="search" id="search" aria-label="Rechercher un contrôle" placeholder="Rechercher…">
+<select id="filter" aria-label="Filtrer les résultats"><option value="">Tous les contrôles</option><option value="priority">Prioritaires</option></select>
+</div>
+<div id="list"></div>
+<footer>Dektès &nbsp; / &nbsp; Logiciel libre · GPLv3</footer>
+</main>
+<dialog id="help"><form method="dialog"><button>Fermer</button></form>
+<h2>Lire le bilan</h2>
+<p>Une donnée exposée est accessible dans ce contexte. Cela ne prouve ni une fuite vers un tiers ni votre identification. « Refusé » indique un refus observé. « Absent » signifie que le signal manque. Un constat apporte du contexte.</p>
+<p>Un résultat indéterminé ou non testé ne prouve aucune protection. Ouvrez chaque ligne pour consulter le critère du catalogue. Certaines mesures sont partielles.</p>
+<h3>Comparer deux configurations</h3>
+<p>Relancez dans cet onglet pour comparer les valeurs à la première analyse. Pour changer de profil, exportez les états puis importez le fichier dans l’autre profil. Seuls les changements d’état seront comparés. Gardez la même taille de fenêtre et la même version du navigateur.</p>
+<h3>Confidentialité</h3>
+<p>Aucun site de test tiers. Les essais créent puis suppriment des témoins de stockage. Une fermeture brutale peut en laisser. La caméra, le micro et la position ne sont jamais activés. Les résultats affichés et les fichiers exportés peuvent être sensibles.</p>
+<p>Un hébergeur voit les requêtes habituelles, dont votre adresse réseau. Pour travailler hors ligne, utilisez le fichier autonome.</p>
+</dialog>
+<script>const catalogue=[{"id":1,"group":"Route et résolution","mode":"Réseau","priority":"Prioritaire","name":"Adresse de sortie IPv4","note":"Comparer l’adresse reçue par le serveur à la sortie attendue si elle est connue. La masquer par défaut."},{"id":2,"group":"Route et résolution","mode":"Réseau","priority":"Prioritaire","name":"Adresse de sortie IPv6","note":"Utiliser une destination IPv6 dédiée. Distinguer une route absente du respect d’une interdiction."},{"id":3,"group":"Route et résolution","mode":"Réseau","priority":"Extension","name":"Famille choisie en double pile","note":"Comparer la famille du premier contact et les tests séparés IPv4 et IPv6."},{"id":4,"group":"Route et résolution","mode":"Réseau","priority":"Prioritaire","name":"Résolveurs DNS observés","note":"Consigner les résolveurs récursifs vus par le DNS faisant autorité. Une chaîne de relais reste possible."},{"id":5,"group":"Route et résolution","mode":"Réseau","priority":"Prioritaire","name":"Couverture A et AAAA","note":"Compter les questions DNS observées par type. Une question AAAA ne prouve pas une connexion IPv6."},{"id":6,"group":"Route et résolution","mode":"Réseau","priority":"Prioritaire","name":"DNS attendu et observé","note":"Comparer avec la politique et les témoins locaux. Un fournisseur différent ne prouve pas une fuite."},{"id":7,"group":"Route et résolution","mode":"Page","priority":"Prioritaire","name":"Disponibilité WebRTC","note":"Tester la présence de la fonction de connexion. Une API exposée ne démontre aucun trafic."},{"id":8,"group":"Route et résolution","mode":"Page","priority":"Extension","name":"Types de candidats ICE","note":"Indiquer les catégories d’adresses accessibles à la page sans publier les valeurs ni les descriptions de session."},{"id":9,"group":"Route et résolution","mode":"Page","priority":"Extension","name":"Masquage mDNS","note":"Distinguer nom local masqué et adresse numérique. Aucune résolution de nom local."},{"id":10,"group":"Route et résolution","mode":"Réseau","priority":"Extension","name":"Adresse observée via WebRTC","note":"Comparer avec la sortie HTTPS sur un service STUN dédié du scanner. Ne jamais ouvrir une route interdite pour le test."},{"id":11,"group":"Route et résolution","mode":"Réseau","priority":"Extension","name":"Disponibilité UDP","note":"Séparer tentative refusée, trajet indisponible et datagramme réellement reçu par la sonde consentie."},{"id":12,"group":"Route et résolution","mode":"Réseau","priority":"Extension","name":"Opérateur et système autonome","note":"Estimer localement le réseau de sortie si une base hors ligne datée est disponible."},{"id":13,"group":"Route et résolution","mode":"Réseau","priority":"Extension","name":"Région et fuseau estimés par IP","note":"Afficher une estimation grossière avec source et date. Ne pas en déduire une position précise."},{"id":14,"group":"Route et résolution","mode":"Réseau","priority":"Extension","name":"Type de réseau de sortie","note":"Une classification hébergement ou accès résidentiel reste une estimation. Aucun point de fuite automatique."},{"id":15,"group":"HTTP et transport","mode":"Origine","priority":"Prioritaire","name":"Agent utilisateur HTTP","note":"Comparer l’en-tête réellement reçu à la déclaration JavaScript."},{"id":16,"group":"HTTP et transport","mode":"Origine","priority":"Prioritaire","name":"Langues HTTP","note":"Comparer les langues annoncées par la requête et la page, ordre et réductions compris."},{"id":17,"group":"HTTP et transport","mode":"Origine","priority":"Extension","name":"Formats acceptés","note":"Résumer les familles MIME annoncées pour le document de test."},{"id":18,"group":"HTTP et transport","mode":"Origine","priority":"Extension","name":"Compression acceptée","note":"Lister les encodages reçus. Un intermédiaire peut modifier les en-têtes."},{"id":19,"group":"HTTP et transport","mode":"Origine","priority":"Extension","name":"Référent","note":"Tester entre deux chemins synthétiques et indiquer si l’origine ou le chemin est transmis. Aucune URL personnelle."},{"id":20,"group":"HTTP et transport","mode":"Origine","priority":"Extension","name":"Contexte de navigation","note":"Relever uniquement les métadonnées de requêtes de test sur des origines contrôlées."},{"id":21,"group":"HTTP et transport","mode":"Origine","priority":"Prioritaire","name":"Client Hints par défaut","note":"Identifier les catégories spontanément envoyées par le navigateur lors de la première visite."},{"id":22,"group":"HTTP et transport","mode":"Origine","priority":"Extension","name":"Client Hints sollicités","note":"Comparer la réponse aux demandes du serveur et les catégories lisibles par la page. Ne pas conserver le modèle."},{"id":23,"group":"HTTP et transport","mode":"Origine","priority":"Prioritaire","name":"Signal GPC reçu","note":"Vérifier la réception du signal de refus par le serveur indépendamment de la propriété JavaScript."},{"id":24,"group":"HTTP et transport","mode":"Origine","priority":"Extension","name":"Signal DNT reçu","note":"Distinguer en-tête absent et refus explicite. Ce signal est déclaratif."},{"id":25,"group":"HTTP et transport","mode":"Réseau","priority":"Prioritaire","name":"En-têtes de relais","note":"Signaler si un intermédiaire annonce une adresse supplémentaire. Ne pas déduire l’IP réelle d’un en-tête non fiable."},{"id":26,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"Version TLS négociée","note":"Observer au point de terminaison du scanner. Signaler si une autre machine termine la connexion."},{"id":27,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"Caractéristiques TLS visibles","note":"Distinguer paramètres proposés et négociés. Résumer les familles sans créer d’identifiant réutilisable."},{"id":28,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"Version HTTP","note":"Relever le protocole effectivement utilisé sur le serveur de test."},{"id":29,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"Comportement HTTP/2","note":"Distinguer paramètres reçus et absence de négociation. Ne pas inférer un moteur avec certitude."},{"id":30,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"QUIC et HTTP/3","note":"Distinguer protocole annoncé, utilisé ou interdit. Un accès limité à TCP ne permet pas de confirmer le fonctionnement en UDP."},{"id":31,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"Caractéristiques TCP","note":"Qualifier uniquement la liaison qui atteint le serveur. Elle peut appartenir au relais."},{"id":32,"group":"HTTP et transport","mode":"Réseau","priority":"Extension","name":"Paquets et latence","note":"Distinguer caractéristiques du chemin et propriétés du PC. Ne pas diagnostiquer un VPN sur une valeur isolée."},{"id":33,"group":"Navigateur et système","mode":"Page","priority":"Prioritaire","name":"Agent utilisateur JavaScript","note":"Distinguer ce que le script peut lire de ce que le serveur reçoit."},{"id":34,"group":"Navigateur et système","mode":"Page","priority":"Prioritaire","name":"Plateforme et famille du système","note":"Présenter la déclaration du navigateur. Les réglages de confidentialité peuvent la réduire."},{"id":35,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Fournisseur et version","note":"Signaler si des détails de version sont lisibles ou généralistes."},{"id":36,"group":"Navigateur et système","mode":"Page","priority":"Prioritaire","name":"Marques et plateforme Client Hints","note":"Vérifier la disponibilité puis la réponse effective. L’absence est courante sur certains moteurs."},{"id":37,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Architecture et modèle","note":"Rapporter les catégories disponibles sur demande explicite, sans enregistrer le nom du terminal."},{"id":38,"group":"Navigateur et système","mode":"Page","priority":"Prioritaire","name":"Processeurs logiques","note":"Afficher le nombre déclaré et avertir qu’il peut être plafonné."},{"id":39,"group":"Navigateur et système","mode":"Page","priority":"Prioritaire","name":"Mémoire déclarée","note":"Afficher la classe de mémoire estimée si exposée. Ne pas la présenter comme une mesure de RAM."},{"id":40,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Lecteur PDF intégré","note":"Tester la capacité déclarée. Ne pas déduire une liste de logiciels installés."},{"id":41,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Types MIME et modules déclarés","note":"Compter les catégories, avec réserve sur les listes standardisées des navigateurs récents."},{"id":42,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Capacités HTML et CSS","note":"Indiquer les fonctions prises en charge par famille. Une fonction disponible ne prouve aucune transmission."},{"id":43,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Workers","note":"Comparer quelques catégories du contexte principal et d’un worker dédié au test."},{"id":44,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"État de connectivité","note":"Vérifier la déclaration du navigateur sans conclure qu’Internet fonctionne."},{"id":45,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Qualité de réseau annoncée","note":"Indiquer le type estimé, le débit approximatif et l’économiseur de données si exposés."},{"id":46,"group":"Navigateur et système","mode":"Page","priority":"Extension","name":"Précision numérique","note":"Décrire la disponibilité de résultats numériques fins sans construire de signature matérielle."},{"id":47,"group":"Langue et heure","mode":"Page","priority":"Prioritaire","name":"Langue principale","note":"Afficher la langue fournie aux scripts."},{"id":48,"group":"Langue et heure","mode":"Page","priority":"Prioritaire","name":"Ordre des langues","note":"Relever les préférences et le nombre de variantes régionales accessibles."},{"id":49,"group":"Langue et heure","mode":"Page","priority":"Prioritaire","name":"Fuseau nommé","note":"Vérifier si une zone géographique est fournie par les fonctions de date."},{"id":50,"group":"Langue et heure","mode":"Page","priority":"Prioritaire","name":"Décalage UTC","note":"Mesurer le décalage courant. Plusieurs régions peuvent partager la même valeur."},{"id":51,"group":"Langue et heure","mode":"Page","priority":"Extension","name":"Heure d’été","note":"Comparer les décalages de deux dates fixes. Ne pas déduire une ville."},{"id":52,"group":"Langue et heure","mode":"Page","priority":"Extension","name":"Convention horaire","note":"Comparer les cycles de douze ou vingt-quatre heures déclarés par le navigateur."},{"id":53,"group":"Langue et heure","mode":"Page","priority":"Extension","name":"Calendrier et numération","note":"Distinguer les préférences de présentation de la langue du système."},{"id":54,"group":"Langue et heure","mode":"Réseau","priority":"Extension","name":"Concordance horaire et IP","note":"Une différence est compatible avec un voyage ou un réglage manuel. Ne pas déclarer une fuite."},{"id":55,"group":"Langue et heure","mode":"Réseau","priority":"Extension","name":"Concordance région et langues","note":"Une langue inattendue est un indice de configuration uniquement."},{"id":56,"group":"Écran et préférences","mode":"Page","priority":"Prioritaire","name":"Dimensions de l’écran","note":"Mesurer en pixels CSS en précisant que la résolution physique peut être différente."},{"id":57,"group":"Écran et préférences","mode":"Page","priority":"Prioritaire","name":"Espace utilisable","note":"Comparer taille totale et surface disponible pour les fenêtres."},{"id":58,"group":"Écran et préférences","mode":"Page","priority":"Prioritaire","name":"Dimensions de la fenêtre","note":"Séparer zone intérieure et cadre extérieur. Indiquer si le redimensionnement modifie la mesure."},{"id":59,"group":"Écran et préférences","mode":"Page","priority":"Prioritaire","name":"Densité de pixels","note":"Afficher le rapport déclaré. Le zoom peut l’affecter."},{"id":60,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Profondeur de couleur","note":"Comparer profondeur déclarée et profondeur de pixel."},{"id":61,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Orientation","note":"Afficher catégorie et angle lorsque disponibles, sans capteur physique."},{"id":62,"group":"Écran et préférences","mode":"Permission","priority":"Extension","name":"Plusieurs écrans","note":"Tester uniquement l’accès au signal de présence si disponible. Ne demander aucune permission de gestion des fenêtres."},{"id":63,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Points de contact","note":"Relever le maximum déclaré. Ne pas assimiler écran tactile et téléphone."},{"id":64,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Pointeur et survol","note":"Vérifier les modes de pointage exposés à CSS."},{"id":65,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Gamme de couleurs","note":"Tester les catégories CSS de couleurs et de plage dynamique."},{"id":66,"group":"Écran et préférences","mode":"Page","priority":"Prioritaire","name":"Thème clair ou sombre","note":"Montrer ce qu’une feuille de style apprend des préférences."},{"id":67,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Animations réduites","note":"Rapporter si ce réglage est détectable. Ne pas inférer un état de santé."},{"id":68,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Contraste et couleurs forcées","note":"Distinguer préférences CSS lisibles et options non prises en charge."},{"id":69,"group":"Écran et préférences","mode":"Page","priority":"Extension","name":"Transparence et économie de données","note":"Identifier les réglages accessibles sans les associer à une personne."},{"id":70,"group":"Écran et préférences","mode":"Origine","priority":"Extension","name":"CSS sans JavaScript","note":"Comparer sur une page témoin sans script les ressources CSS demandées au serveur local. Aucun suivi extérieur."},{"id":71,"group":"Graphisme et texte","mode":"Page","priority":"Prioritaire","name":"Accès Canvas 2D","note":"Séparer possibilité de dessiner et possibilité de relire le résultat."},{"id":72,"group":"Graphisme et texte","mode":"Page","priority":"Prioritaire","name":"Lecture des pixels Canvas","note":"Comparer une couleur synthétique attendue à la couleur lue, sans conserver d’image."},{"id":73,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Export d’un Canvas","note":"Distinguer export possible, refus, résultat vide ou modifié. Ne pas enregistrer l’image."},{"id":74,"group":"Graphisme et texte","mode":"Comparaison","priority":"Prioritaire","name":"Stabilité du rendu Canvas","note":"Comparer localement deux lectures puis deux sessions. Ne restituer que la relation observée."},{"id":75,"group":"Graphisme et texte","mode":"Page","priority":"Prioritaire","name":"WebGL et WebGL 2","note":"Vérifier séparément la création des contextes et les erreurs éventuelles."},{"id":76,"group":"Graphisme et texte","mode":"Page","priority":"Prioritaire","name":"Informations sur le rendu graphique","note":"Vérifier si le moteur livre des noms détaillés ou génériques. Masquer les chaînes par défaut."},{"id":77,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Extensions graphiques","note":"Comparer le nombre et les groupes de capacités disponibles sans publier de liste unique."},{"id":78,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Limites et précision WebGL","note":"Résumer les tailles et précisions annoncées. Distinguer rendu logiciel et matériel lorsque prouvé."},{"id":79,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Adaptateur WebGPU","note":"Séparer API absente, adaptateur non obtenu et adaptateur accessible."},{"id":80,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Capacités WebGPU","note":"Indiquer les catégories de limites et fonctions exposées sans publier de numéro de périphérique."},{"id":81,"group":"Graphisme et texte","mode":"Page","priority":"Prioritaire","name":"Mesures de polices","note":"Tester des familles génériques et des polices de démonstration. Ne pas constituer un inventaire de polices privées."},{"id":82,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Glyphes Unicode","note":"Sur un texte fixe, signaler si des différences de rendu sont mesurables."},{"id":83,"group":"Graphisme et texte","mode":"Page","priority":"Prioritaire","name":"Rectangles de texte","note":"Vérifier si la géométrie des éléments est accessible avec des fractions de pixel."},{"id":84,"group":"Graphisme et texte","mode":"Page","priority":"Extension","name":"Mesure typographique Canvas","note":"Tester la précision des dimensions d’un mot neutre sans enregistrer ses métriques absolues."},{"id":85,"group":"Graphisme et texte","mode":"Comparaison","priority":"Prioritaire","name":"Stabilité du rendu du texte","note":"Distinguer variation du zoom, de la fenêtre ou de la police de la variabilité propre au navigateur."},{"id":86,"group":"Audio, vidéo et permissions","mode":"Page","priority":"Prioritaire","name":"Traitement audio","note":"Vérifier si un traitement local est possible avec un signal synthétique, sans micro ni lecture sonore."},{"id":87,"group":"Audio, vidéo et permissions","mode":"Page","priority":"Extension","name":"Paramètres audio","note":"Afficher la fréquence d’échantillonnage et les limites de canaux déclarées, si accessibles."},{"id":88,"group":"Audio, vidéo et permissions","mode":"Comparaison","priority":"Extension","name":"Stabilité du calcul audio","note":"Comparer deux résultats en mémoire et jeter immédiatement les échantillons."},{"id":89,"group":"Audio, vidéo et permissions","mode":"Page","priority":"Extension","name":"Formats audio","note":"Vérifier les familles de codecs déclarées sans récupérer de fichier distant."},{"id":90,"group":"Audio, vidéo et permissions","mode":"Page","priority":"Extension","name":"Formats vidéo","note":"Vérifier les capacités déclarées pour des formats courants sans décoder de média personnel."},{"id":91,"group":"Audio, vidéo et permissions","mode":"Page","priority":"Extension","name":"Synthèse vocale","note":"Vérifier si le nombre de voix est accessible sans conserver les noms ni prononcer de texte."},{"id":92,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Prioritaire","name":"Périphériques multimédias","note":"Indiquer les catégories visibles sans autorisation et si des libellés sont fournis, jamais les noms ou identifiants."},{"id":93,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Prioritaire","name":"Microphone","note":"Distinguer API, état de permission et ouverture effective. Aucun enregistrement."},{"id":94,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Prioritaire","name":"Caméra","note":"Distinguer accès potentiellement autorisé et capture effective. Ne pas activer la caméra."},{"id":95,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Prioritaire","name":"Position précise","note":"Lire l’état de permission si disponible. Ne demander aucune coordonnée."},{"id":96,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Prioritaire","name":"Notifications","note":"Distinguer demande possible, refus et autorisation. Ne créer aucune notification."},{"id":97,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Batterie","note":"Vérifier si la fonction existe sans lire le niveau ni les habitudes de charge."},{"id":98,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Bluetooth","note":"Rapporter uniquement la présence de l’API sans déclencher de recherche ou d’appairage."},{"id":99,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Capteurs de mouvement","note":"Vérifier la disponibilité déclarée sans demander de mesure de mouvement."},{"id":100,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Presse-papiers","note":"Afficher uniquement le statut de permission si consultable. Ne jamais en lire le contenu."},{"id":101,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Capture d’écran","note":"Signaler que la fonction est accessible ou absente sans ouvrir le sélecteur."},{"id":102,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Périphériques USB et série","note":"Détecter la présence des interfaces sans énumérer les appareils."},{"id":103,"group":"Audio, vidéo et permissions","mode":"Permission","priority":"Extension","name":"Politique du document","note":"Déterminer si la page ou son cadre impose une restriction expliquant un refus."},{"id":104,"group":"Stockage et confidentialité","mode":"Page","priority":"Prioritaire","name":"Cookies annoncés","note":"Lire l’état déclaré. Le résultat ne prédit pas tous les contextes de navigation."},{"id":105,"group":"Stockage et confidentialité","mode":"Origine","priority":"Prioritaire","name":"Cookie de test","note":"Vérifier aller et retour d’un témoin aléatoire sur la seule origine du scanner, puis le supprimer."},{"id":106,"group":"Stockage et confidentialité","mode":"Origine","priority":"Prioritaire","name":"Stockage local","note":"Écrire et relire une clé de test isolée puis l’effacer. Ne pas énumérer les autres clés."},{"id":107,"group":"Stockage et confidentialité","mode":"Origine","priority":"Prioritaire","name":"Stockage de session","note":"Comparer rechargement et nouvel onglet indépendant sur la même origine."},{"id":108,"group":"Stockage et confidentialité","mode":"Origine","priority":"Extension","name":"IndexedDB","note":"Vérifier lecture, écriture et suppression d’une base temporaire dédiée."},{"id":109,"group":"Stockage et confidentialité","mode":"Origine","priority":"Extension","name":"Cache applicatif","note":"Tester une entrée temporaire en Cache Storage et confirmer sa suppression."},{"id":110,"group":"Stockage et confidentialité","mode":"Origine","priority":"Extension","name":"Service worker","note":"Vérifier le cycle d’un worker du test dans une portée réservée et contrôler son retrait."},{"id":111,"group":"Stockage et confidentialité","mode":"Origine","priority":"Extension","name":"Estimation de quota","note":"Afficher une tranche grossière si disponible. Ne jamais déduire le mode privé de ce seul signal."},{"id":112,"group":"Stockage et confidentialité","mode":"Origine","priority":"Extension","name":"Partitionnement du stockage","note":"Comparer des origines contrôlées dans deux contextes de site distincts. Inconclusif si les sites sont équivalents."},{"id":113,"group":"Stockage et confidentialité","mode":"Comparaison","priority":"Prioritaire","name":"Persistance entre sessions","note":"En mode volontaire, vérifier la disparition d’un seul témoin à durée limitée. Aucun identifiant recréé."},{"id":114,"group":"Stockage et confidentialité","mode":"Page","priority":"Prioritaire","name":"Global Privacy Control","note":"Lire la déclaration JavaScript. Le respect du signal dépend du site destinataire."},{"id":115,"group":"Stockage et confidentialité","mode":"Page","priority":"Extension","name":"Do Not Track","note":"Indiquer le statut disponible et sa portée déclarative."},{"id":116,"group":"Stockage et confidentialité","mode":"Origine","priority":"Extension","name":"Filtrage de contenu","note":"Mesurer uniquement le chargement de ressources témoins du scanner sans identifier une extension."},{"id":117,"group":"Stockage et confidentialité","mode":"Page","priority":"Prioritaire","name":"Présence de sendBeacon","note":"Distinguer fonction visible et envoi réel."},{"id":118,"group":"Stockage et confidentialité","mode":"Origine","priority":"Prioritaire","name":"Livraison d’une balise","note":"Comparer un envoi synthétique avec un témoin positif sur le serveur de test. Vérifier la réception."},{"id":119,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Reproductibilité","note":"Répéter la même mesure sans changer de profil pour quantifier le bruit."},{"id":120,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Comparabilité des sessions","note":"Signaler les écarts de moteur, version, zoom, fenêtre et protocole pouvant invalider un écart."},{"id":121,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Persistance des signaux","note":"Distinguer valeur encore lisible, identique, modifiée, inaccessible ou indéterminée."},{"id":122,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Couverture des tests","note":"Compter séparément résultats interprétables, refus, erreurs, délais et tests non applicables."},{"id":123,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Vérification du témoin","note":"Ne jamais conclure à un blocage si la mesure de référence échoue."},{"id":124,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Sortie attendue","note":"Distinguer sortie attendue confirmée, contradiction documentée et absence de référence."},{"id":125,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Absence de tiers","note":"Vérifier qu’aucune ressource ni télémétrie externe n’est chargée en mode local."},{"id":126,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Export réduit","note":"Vérifier la suppression des adresses, noms, chemins, valeurs brutes et données persistantes dans le rapport partageable."},{"id":127,"group":"Fiabilité du bilan","mode":"Comparaison","priority":"Prioritaire","name":"Nettoyage","note":"Vérifier la suppression des témoins au terme du test, y compris après interruption."}], backend=false;
+(function () {
+  'use strict';
+
+  function classifyError(err) {
+    if (err && (err.name === 'SecurityError' || err.name === 'NotAllowedError')) {
+      return { value: 'Accès refusé', state: 'blocked' };
+    }
+    return { value: 'Indéterminé', state: 'unknown' };
+  }
+
+  function safePut(put, id, fn) {
+    try {
+      var res = fn();
+      put(id, res.value, res.state);
+    } catch (err) {
+      var fb = classifyError(err);
+      put(id, fb.value, fb.state);
+    }
+  }
+
+  async function safePutAsync(put, id, fn) {
+    try {
+      var res = await fn();
+      put(id, res.value, res.state);
+    } catch (err) {
+      var fb = classifyError(err);
+      put(id, fb.value, fb.state);
+    }
+  }
+
+  function mm(query) {
+    if (typeof window.matchMedia !== 'function') return null;
+    try {
+      return window.matchMedia(query).matches;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function detectUaFamily(ua) {
+    if (/Firefox\//i.test(ua)) return 'Firefox';
+    if (/Edg\//i.test(ua)) return 'Chromium/Edge';
+    if (/Chrome\//i.test(ua) || /Chromium\//i.test(ua)) return 'Chromium';
+    if (/Safari\//i.test(ua)) return 'WebKit';
+    return 'Autre';
+  }
+
+  function detectOsFamily(raw) {
+    var s = String(raw || '').toLowerCase();
+    if (!s) return '';
+    if (s.indexOf('android') !== -1) return 'Android';
+    if (s.indexOf('iphone') !== -1 || s.indexOf('ipad') !== -1 || s.indexOf('ios') !== -1) return 'iOS';
+    if (s.indexOf('win') !== -1) return 'Windows';
+    if (s.indexOf('mac') !== -1) return 'macOS';
+    if (s.indexOf('linux') !== -1 || s.indexOf('x11') !== -1) return 'Linux';
+    return 'Autre';
+  }
+
+  function formatUtcOffset(offsetMin) {
+    if (offsetMin === 0) return 'UTC+00:00';
+    var sign = offsetMin < 0 ? '+' : '-';
+    var abs = Math.abs(offsetMin);
+    var h = String(Math.floor(abs / 60)).padStart(2, '0');
+    var m = String(abs % 60).padStart(2, '0');
+    return 'UTC' + sign + h + ':' + m;
+  }
+
+  function runWorkerCheck() {
+    return new Promise(function (resolve) {
+      if (
+        typeof Worker !== 'function' ||
+        typeof Blob !== 'function' ||
+        typeof URL === 'undefined' ||
+        typeof URL.createObjectURL !== 'function'
+      ) {
+        resolve({ value: 'API absente', state: 'absent' });
+        return;
+      }
+
+      var code =
+        'self.onmessage = function () {' +
+        '  try {' +
+        '    self.postMessage({' +
+        '      lang: String(navigator.language || ""),' +
+        '      cores: typeof navigator.hardwareConcurrency === "number" ? navigator.hardwareConcurrency : null,' +
+        '      tz: new Date().getTimezoneOffset()' +
+        '    });' +
+        '  } catch (e) {' +
+        '    self.postMessage({ err: true });' +
+        '  }' +
+        '};';
+
+      var blobUrl = '';
+      var worker = null;
+      var done = false;
+      var timer = null;
+
+      function finish(res) {
+        if (done) return;
+        done = true;
+        if (timer !== null) clearTimeout(timer);
+        if (worker) {
+          try { worker.terminate(); } catch (_) {}
+        }
+        if (blobUrl) {
+          try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+        }
+        resolve(res);
+      }
+
+      try {
+        blobUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+        worker = new Worker(blobUrl);
+      } catch (err) {
+        finish(classifyError(err));
+        return;
+      }
+
+      timer = setTimeout(function () {
+        finish({ value: 'Délai dépassé', state: 'unknown' });
+      }, 1500);
+
+      worker.onmessage = function (ev) {
+        var d = ev && ev.data;
+        if (!d || d.err) {
+          finish({ value: 'Réponse worker indisponible', state: 'unknown' });
+          return;
+        }
+        var diffs = [];
+        var mainLang = String(navigator.language || '');
+        var mainCores = typeof navigator.hardwareConcurrency === 'number' ? navigator.hardwareConcurrency : null;
+        var mainTz = new Date().getTimezoneOffset();
+        if (d.lang !== mainLang) diffs.push('langue');
+        if (d.cores !== mainCores) diffs.push('cœurs');
+        if (d.tz !== mainTz) diffs.push('fuseau');
+        if (diffs.length === 0) {
+          finish({ value: 'Actifs, cohérents avec la page', state: 'info' });
+        } else {
+          finish({ value: 'Écart détecté (' + diffs.join(', ') + ')', state: 'visible' });
+        }
+      };
+
+      worker.onerror = function () {
+        finish({ value: 'Worker indisponible', state: 'unknown' });
+      };
+
+      try {
+        worker.postMessage('ping');
+      } catch (err) {
+        finish(classifyError(err));
+      }
+    });
+  }
+
+  window.scanBrowser = async function (put) {
+    if (typeof put !== 'function') {
+      throw new TypeError('put doit être une fonction');
+    }
+
+    // --- Navigateur et système (IDs 33 à 46) ---
+
+    // 33: Agent utilisateur JavaScript
+    safePut(put, 33, function () {
+      var ua = typeof navigator.userAgent === 'string' ? navigator.userAgent.trim() : '';
+      if (!ua) return { value: 'Vide ou masqué', state: 'absent' };
+      var fam = detectUaFamily(ua);
+      return { value: fam + ' · ' + ua, state: 'visible' };
+    });
+
+    // 34: Plateforme et famille du système
+    safePut(put, 34, function () {
+      var plat = typeof navigator.platform === 'string' ? navigator.platform.trim() : '';
+      var chPlat =
+        navigator.userAgentData && typeof navigator.userAgentData.platform === 'string'
+          ? navigator.userAgentData.platform.trim()
+          : '';
+      var fam = detectOsFamily(chPlat || plat || navigator.userAgent);
+      if (!plat && !chPlat) return { value: 'Non déclarée', state: 'absent' };
+      return { value: fam || 'Déclarée', state: 'visible' };
+    });
+
+    // 35: Fournisseur et version
+    safePut(put, 35, function () {
+      var vendor = typeof navigator.vendor === 'string' ? navigator.vendor.trim() : '';
+      var appVer = typeof navigator.appVersion === 'string' ? navigator.appVersion.trim() : '';
+      if (!vendor && !appVer) return { value: 'Non exposés', state: 'absent' };
+      var hasMinor = /\d+\.\d+\.\d+/.test(appVer);
+      if (vendor && hasMinor) return { value: 'Fournisseur et version détaillés', state: 'visible' };
+      if (vendor || hasMinor) return { value: 'Détails partiels lisibles', state: 'visible' };
+      return { value: 'Générique / réduit', state: 'info' };
+    });
+
+    // 36: Marques et plateforme Client Hints
+    safePut(put, 36, function () {
+      var uad = navigator.userAgentData;
+      if (!uad) return { value: 'API absente', state: 'absent' };
+      var count = Array.isArray(uad.brands) ? uad.brands.length : 0;
+      var mob = typeof uad.mobile === 'boolean' ? (uad.mobile ? 'oui' : 'non') : 'inconnu';
+      var hasPlat = typeof uad.platform === 'string' && uad.platform.trim().length > 0;
+      return {
+        value: count + ' marque(s), plateforme : ' + (hasPlat ? 'oui' : 'non') + ', mobile : ' + mob,
+        state: count > 0 || hasPlat ? 'visible' : 'info'
+      };
+    });
+
+    // 37: Architecture et modèle
+    await safePutAsync(put, 37, async function () {
+      var uad = navigator.userAgentData;
+      if (!uad || typeof uad.getHighEntropyValues !== 'function') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      var data = await uad.getHighEntropyValues(['architecture', 'bitness', 'model', 'platformVersion']);
+      var cats = [];
+      if (data && data.architecture) cats.push('architecture');
+      if (data && data.bitness) cats.push('bits');
+      if (data && data.model) cats.push('modèle');
+      if (data && data.platformVersion) cats.push('version OS');
+      if (cats.length === 0) return { value: 'Aucune catégorie détaillée', state: 'info' };
+      return { value: 'Lisibles : ' + cats.join(', '), state: 'visible' };
+    });
+
+    // 38: Processeurs logiques
+    safePut(put, 38, function () {
+      var n = navigator.hardwareConcurrency;
+      if (typeof n !== 'number' || !isFinite(n) || n <= 0) {
+        return { value: 'API absente', state: 'absent' };
+      }
+      return { value: Math.round(n) + ' cœurs (plafonnement possible)', state: 'visible' };
+    });
+
+    // 39: Mémoire déclarée
+    safePut(put, 39, function () {
+      var m = navigator.deviceMemory;
+      if (typeof m !== 'number' || !isFinite(m) || m <= 0) {
+        return { value: 'API absente', state: 'absent' };
+      }
+      return { value: 'Classe ~' + m + ' Go (estimée)', state: 'visible' };
+    });
+
+    // 40: Lecteur PDF intégré
+    safePut(put, 40, function () {
+      if (typeof navigator.pdfViewerEnabled !== 'boolean') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      return { value: navigator.pdfViewerEnabled ? 'Déclaré actif' : 'Déclaré inactif', state: 'info' };
+    });
+
+    // 41: Types MIME et modules déclarés
+    safePut(put, 41, function () {
+      var hasP = navigator.plugins && typeof navigator.plugins.length === 'number';
+      var hasM = navigator.mimeTypes && typeof navigator.mimeTypes.length === 'number';
+      if (!hasP && !hasM) return { value: 'API absente', state: 'absent' };
+      var p = hasP ? navigator.plugins.length : 0;
+      var m = hasM ? navigator.mimeTypes.length : 0;
+      return {
+        value: p + ' module(s), ' + m + ' type(s) MIME',
+        state: p > 0 || m > 0 ? 'visible' : 'info'
+      };
+    });
+
+    // 42: Capacités HTML et CSS
+    safePut(put, 42, function () {
+      var total = 5;
+      var ok = 0;
+      var cssOk = typeof CSS !== 'undefined' && typeof CSS.supports === 'function';
+      if (cssOk && CSS.supports('display', 'grid')) ok++;
+      if (cssOk && CSS.supports('selector(:has(*))')) ok++;
+      if (typeof WebAssembly === 'object') ok++;
+      if (typeof OffscreenCanvas === 'function') ok++;
+      if (typeof SharedArrayBuffer === 'function') ok++;
+      return { value: ok + '/' + total + ' familles prises en charge', state: 'info' };
+    });
+
+    // 43: Workers
+    await safePutAsync(put, 43, runWorkerCheck);
+
+    // 44: État de connectivité
+    safePut(put, 44, function () {
+      if (typeof navigator.onLine !== 'boolean') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      return { value: navigator.onLine ? 'Déclaré en ligne' : 'Déclaré hors ligne', state: 'info' };
+    });
+
+    // 45: Qualité de réseau annoncée
+    safePut(put, 45, function () {
+      var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (!c) return { value: 'API absente', state: 'absent' };
+      var parts = [];
+      if (typeof c.effectiveType === 'string' && c.effectiveType) parts.push(c.effectiveType);
+      if (typeof c.downlink === 'number' && isFinite(c.downlink)) parts.push('~' + c.downlink + ' Mb/s');
+      if (typeof c.saveData === 'boolean') parts.push('éco : ' + (c.saveData ? 'oui' : 'non'));
+      if (parts.length === 0) return { value: 'API présente, valeurs vides', state: 'info' };
+      return { value: parts.join(', '), state: 'visible' };
+    });
+
+    // 46: Précision numérique
+    safePut(put, 46, function () {
+      if (typeof performance === 'undefined' || typeof performance.now !== 'function') {
+        return { value: 'Horloge haute précision absente', state: 'absent' };
+      }
+      var minDelta = Infinity;
+      var prev = performance.now();
+      for (var i = 0; i < 64; i++) {
+        var cur = performance.now();
+        var d = cur - prev;
+        if (d > 0 && d < minDelta) minDelta = d;
+        prev = cur;
+      }
+      if (!isFinite(minDelta)) {
+        return { value: 'Horloge atténuée (pas non mesuré)', state: 'info' };
+      }
+      if (minDelta < 0.1) {
+        return { value: 'Horloge fine (< 0,1 ms)', state: 'visible' };
+      }
+      return { value: 'Horloge atténuée (~' + Number(minDelta.toFixed(2)) + ' ms)', state: 'info' };
+    });
+
+    // --- Langue et heure (IDs 47 à 53) ---
+
+    // 47: Langue principale
+    safePut(put, 47, function () {
+      var lang = typeof navigator.language === 'string' ? navigator.language.trim() : '';
+      if (!lang) return { value: 'Non déclarée', state: 'absent' };
+      return { value: lang, state: 'visible' };
+    });
+
+    // 48: Ordre des langues
+    safePut(put, 48, function () {
+      var list = Array.isArray(navigator.languages) ? navigator.languages : null;
+      if (!list || list.length === 0) return { value: 'Non déclarée', state: 'absent' };
+      var head = list.slice(0, 4).join(', ');
+      var suffix = list.length > 4 ? '…' : '';
+      return { value: head + suffix + ' (' + list.length + ')', state: 'visible' };
+    });
+
+    // 49: Fuseau nommé
+    safePut(put, 49, function () {
+      if (typeof Intl === 'undefined' || typeof Intl.DateTimeFormat !== 'function') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      var tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (typeof tz !== 'string' || !tz.trim()) return { value: 'Non exposé', state: 'absent' };
+      return { value: tz.trim(), state: 'visible' };
+    });
+
+    // 50: Décalage UTC
+    safePut(put, 50, function () {
+      var off = new Date().getTimezoneOffset();
+      if (typeof off !== 'number' || !isFinite(off)) return { value: 'Indéterminé', state: 'unknown' };
+      return { value: formatUtcOffset(off), state: 'visible' };
+    });
+
+    // 51: Heure d’été
+    safePut(put, 51, function () {
+      var jan = new Date(2025, 0, 1).getTimezoneOffset();
+      var jul = new Date(2025, 6, 1).getTimezoneOffset();
+      if (!isFinite(jan) || !isFinite(jul)) return { value: 'Indéterminée', state: 'unknown' };
+      var diff = Math.abs(jan - jul);
+      if (diff === 0) return { value: 'Aucune variation saisonnière', state: 'info' };
+      return { value: 'Observée (écart ' + diff + ' min)', state: 'visible' };
+    });
+
+    // 52: Convention horaire
+    safePut(put, 52, function () {
+      if (typeof Intl === 'undefined' || typeof Intl.DateTimeFormat !== 'function') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      var opts = Intl.DateTimeFormat().resolvedOptions();
+      if (opts && typeof opts.hourCycle === 'string' && opts.hourCycle) {
+        var label = (opts.hourCycle === 'h11' || opts.hourCycle === 'h12') ? '12 heures' : '24 heures';
+        return { value: label + ' (' + opts.hourCycle + ')', state: 'visible' };
+      }
+      if (opts && typeof opts.hour12 === 'boolean') {
+        return { value: opts.hour12 ? '12 heures' : '24 heures', state: 'visible' };
+      }
+      return { value: 'Indéterminée', state: 'unknown' };
+    });
+
+    // 53: Calendrier et numération
+    safePut(put, 53, function () {
+      if (typeof Intl === 'undefined' || typeof Intl.DateTimeFormat !== 'function') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      var opts = Intl.DateTimeFormat().resolvedOptions();
+      var cal = opts && opts.calendar ? String(opts.calendar) : '';
+      var num = opts && opts.numberingSystem ? String(opts.numberingSystem) : '';
+      if (!cal && !num) return { value: 'Non exposés', state: 'absent' };
+      return { value: (cal || '—') + ' / ' + (num || '—'), state: 'visible' };
+    });
+
+    // --- Écran et préférences (IDs 56 à 69) ---
+
+    // 56: Dimensions de l’écran
+    safePut(put, 56, function () {
+      if (typeof screen === 'undefined' || typeof screen.width !== 'number' || typeof screen.height !== 'number') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      return { value: screen.width + ' × ' + screen.height + ' px CSS', state: 'visible' };
+    });
+
+    // 57: Espace utilisable
+    safePut(put, 57, function () {
+      if (typeof screen === 'undefined' || typeof screen.availWidth !== 'number' || typeof screen.availHeight !== 'number') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      var same = screen.availWidth === screen.width && screen.availHeight === screen.height;
+      return {
+        value: screen.availWidth + ' × ' + screen.availHeight + ' px' + (same ? ' (identique)' : ' (réduit)'),
+        state: 'visible'
+      };
+    });
+
+    // 58: Dimensions de la fenêtre
+    safePut(put, 58, function () {
+      if (typeof window.innerWidth !== 'number' || typeof window.innerHeight !== 'number') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      var inner = window.innerWidth + '×' + window.innerHeight;
+      var outer =
+        typeof window.outerWidth === 'number' && typeof window.outerHeight === 'number'
+          ? ', ext. ' + window.outerWidth + '×' + window.outerHeight
+          : '';
+      return { value: 'Int. ' + inner + outer, state: 'visible' };
+    });
+
+    // 59: Densité de pixels
+    safePut(put, 59, function () {
+      var dpr = window.devicePixelRatio;
+      if (typeof dpr !== 'number' || !isFinite(dpr) || dpr <= 0) {
+        return { value: 'API absente', state: 'absent' };
+      }
+      return { value: Number(dpr.toFixed(2)) + 'x (zoom inclus)', state: 'visible' };
+    });
+
+    // 60: Profondeur de couleur
+    safePut(put, 60, function () {
+      if (typeof screen === 'undefined' || typeof screen.colorDepth !== 'number') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      var pd = typeof screen.pixelDepth === 'number' ? screen.pixelDepth : screen.colorDepth;
+      return { value: screen.colorDepth + ' bits (pixel : ' + pd + ' bits)', state: 'visible' };
+    });
+
+    // 61: Orientation
+    safePut(put, 61, function () {
+      if (typeof screen === 'undefined' || !screen.orientation) {
+        return { value: 'API absente', state: 'absent' };
+      }
+      var t = String(screen.orientation.type || '');
+      var label = t.indexOf('portrait') === 0 ? 'Portrait' : t.indexOf('landscape') === 0 ? 'Paysage' : (t || 'Inconnue');
+      var angle = typeof screen.orientation.angle === 'number' ? ', ' + screen.orientation.angle + '°' : '';
+      return { value: label + angle, state: 'visible' };
+    });
+
+    // 62: Plusieurs écrans
+    safePut(put, 62, function () {
+      if (typeof screen === 'undefined' || typeof screen.isExtended !== 'boolean') {
+        return { value: 'Signal non exposé', state: 'absent' };
+      }
+      return {
+        value: screen.isExtended ? 'Plusieurs écrans détectés' : 'Écran unique déclaré',
+        state: 'visible'
+      };
+    });
+
+    // 63: Points de contact
+    safePut(put, 63, function () {
+      var mtp = navigator.maxTouchPoints;
+      if (typeof mtp !== 'number' || !isFinite(mtp) || mtp < 0) {
+        return { value: 'API absente', state: 'absent' };
+      }
+      return { value: Math.round(mtp) + ' point(s) déclarés', state: 'visible' };
+    });
+
+    // 64: Pointeur et survol
+    safePut(put, 64, function () {
+      if (typeof window.matchMedia !== 'function') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      var ptr = mm('(pointer: fine)') ? 'fin' : mm('(pointer: coarse)') ? 'tactile' : mm('(pointer: none)') ? 'aucun' : 'inconnu';
+      var hov = mm('(hover: hover)') ? 'survol actif' : mm('(hover: none)') ? 'sans survol' : 'survol inconnu';
+      if (ptr === 'inconnu' && hov === 'survol inconnu') {
+        return { value: 'Non exposé par CSS', state: 'unknown' };
+      }
+      return { value: 'Pointeur ' + ptr + ', ' + hov, state: 'visible' };
+    });
+
+    // 65: Gamme de couleurs
+    safePut(put, 65, function () {
+      if (typeof window.matchMedia !== 'function') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      var gamut = mm('(color-gamut: rec2020)') ? 'Rec.2020' : mm('(color-gamut: p3)') ? 'P3' : mm('(color-gamut: srgb)') ? 'sRGB' : 'inconnue';
+      var dyn = mm('(dynamic-range: high)') ? 'HDR' : mm('(dynamic-range: standard)') ? 'standard' : 'inconnue';
+      if (gamut === 'inconnue' && dyn === 'inconnue') {
+        return { value: 'Non exposée', state: 'unknown' };
+      }
+      return { value: 'Gamme ' + gamut + ', plage ' + dyn, state: 'visible' };
+    });
+
+    // 66: Thème clair ou sombre
+    safePut(put, 66, function () {
+      if (typeof window.matchMedia !== 'function') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      if (mm('(prefers-color-scheme: dark)')) return { value: 'Sombre préféré', state: 'visible' };
+      if (mm('(prefers-color-scheme: light)')) return { value: 'Clair préféré', state: 'visible' };
+      return { value: 'Aucune préférence', state: 'info' };
+    });
+
+    // 67: Animations réduites
+    safePut(put, 67, function () {
+      if (typeof window.matchMedia !== 'function') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      if (mm('(prefers-reduced-motion: reduce)')) return { value: 'Réduction demandée', state: 'visible' };
+      if (mm('(prefers-reduced-motion: no-preference)')) return { value: 'Standard', state: 'info' };
+      return { value: 'Non pris en charge', state: 'unknown' };
+    });
+
+    // 68: Contraste et couleurs forcées
+    safePut(put, 68, function () {
+      if (typeof window.matchMedia !== 'function') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      var contrast = mm('(prefers-contrast: more)')
+        ? 'élevé'
+        : mm('(prefers-contrast: less)')
+          ? 'réduit'
+          : mm('(prefers-contrast: custom)')
+            ? 'personnalisé'
+            : mm('(prefers-contrast: no-preference)')
+              ? 'standard'
+              : 'non géré';
+      var forced = mm('(forced-colors: active)')
+        ? 'oui'
+        : mm('(forced-colors: none)')
+          ? 'non'
+          : 'non géré';
+      if (contrast === 'non géré' && forced === 'non géré') {
+        return { value: 'Options non prises en charge', state: 'unknown' };
+      }
+      var exposed = (contrast !== 'standard' && contrast !== 'non géré') || forced === 'oui';
+      return {
+        value: 'Contraste ' + contrast + ', couleurs forcées : ' + forced,
+        state: exposed ? 'visible' : 'info'
+      };
+    });
+
+    // 69: Transparence et économie de données
+    safePut(put, 69, function () {
+      if (typeof window.matchMedia !== 'function') {
+        return { value: 'API absente', state: 'absent' };
+      }
+      var transp = mm('(prefers-reduced-transparency: reduce)')
+        ? 'réduite'
+        : mm('(prefers-reduced-transparency: no-preference)')
+          ? 'standard'
+          : 'non gérée';
+      var data = mm('(prefers-reduced-data: reduce)')
+        ? 'active'
+        : mm('(prefers-reduced-data: no-preference)')
+          ? 'standard'
+          : 'non gérée';
+      if (transp === 'non gérée' && data === 'non gérée') {
+        return { value: 'Non pris en charge', state: 'unknown' };
+      }
+      var exposed = transp === 'réduite' || data === 'active';
+      return {
+        value: 'Transparence ' + transp + ', éco données : ' + data,
+        state: exposed ? 'visible' : 'info'
+      };
+    });
+  };
+})();
+
+;
+'use strict';
+
+window.scanMedia = async function (put) {
+  function safePut(id, val, state) {
+    try {
+      put(id, String(val), state);
+    } catch (_) {
+      // Ignore callback failure to keep remaining checks running.
+    }
+  }
+
+  async function queryPerm(name) {
+    if (!navigator.permissions || typeof navigator.permissions.query !== 'function') {
+      return null;
+    }
+    try {
+      const res = await navigator.permissions.query({ name: name });
+      return res && typeof res.state === 'string' ? res.state : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // --- 71..74 : Canvas 2D ---
+  let c2dCtx = null;
+  let c2dCanvas = null;
+  let pixelSample = null;
+  let pixelBlocked = false;
+
+  try {
+    c2dCanvas = document.createElement('canvas');
+    c2dCanvas.width = 32;
+    c2dCanvas.height = 32;
+    c2dCtx = c2dCanvas.getContext ? c2dCanvas.getContext('2d') : null;
+    if (!c2dCtx) {
+      safePut(71, 'Contexte 2D indisponible', 'absent');
+    } else {
+      c2dCtx.fillStyle = 'rgb(42, 130, 210)';
+      c2dCtx.fillRect(0, 0, 32, 32);
+      try {
+        pixelSample = c2dCtx.getImageData(4, 4, 1, 1).data;
+        safePut(71, 'Dessin et lecture possibles', 'visible');
+      } catch (_) {
+        pixelBlocked = true;
+        safePut(71, 'Dessin possible, lecture indéterminée', 'unknown');
+      }
+    }
+  } catch (_) {
+    safePut(71, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    if (!c2dCtx) {
+      safePut(72, 'Contexte 2D absent', 'absent');
+    } else if (pixelBlocked) {
+      safePut(72, 'Lecture impossible', 'unknown');
+    } else if (pixelSample && pixelSample.length >= 4) {
+      const exact =
+        pixelSample[0] === 42 &&
+        pixelSample[1] === 130 &&
+        pixelSample[2] === 210 &&
+        pixelSample[3] === 255;
+      safePut(72, exact ? 'Couleur synthétique exacte lue' : 'Pixels modifiés ou bruités', exact ? 'visible' : 'info');
+    } else {
+      safePut(72, 'Lecture non concluante', 'unknown');
+    }
+  } catch (_) {
+    safePut(72, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    if (!c2dCanvas || !c2dCtx || typeof c2dCanvas.toDataURL !== 'function') {
+      safePut(73, 'Export indisponible', 'absent');
+    } else {
+      let exported = '';
+      try {
+        exported = c2dCanvas.toDataURL('image/png');
+        if (typeof exported === 'string' && exported.indexOf('data:image/png;base64,') === 0 && exported.length > 40) {
+          safePut(73, 'Export PNG possible', 'visible');
+        } else {
+          safePut(73, 'Export vide ou altéré', 'info');
+        }
+      } catch (_) {
+        safePut(73, 'Export impossible', 'unknown');
+      }
+      exported = '';
+    }
+  } catch (_) {
+    safePut(73, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    if (!c2dCtx) {
+      safePut(74, 'Contexte 2D absent', 'absent');
+    } else if (pixelBlocked) {
+      safePut(74, 'Lecture impossible', 'unknown');
+    } else {
+      const drawSample = function () {
+        const cv = document.createElement('canvas');
+        cv.width = 24;
+        cv.height = 24;
+        const cx = cv.getContext('2d');
+        cx.fillStyle = 'rgb(20, 90, 160)';
+        cx.fillRect(0, 0, 24, 24);
+        cx.fillStyle = 'rgb(230, 180, 90)';
+        cx.fillRect(4, 4, 12, 12);
+        return cx.getImageData(0, 0, 24, 24).data;
+      };
+      const a = drawSample();
+      const b = drawSample();
+      let same = a.length === b.length;
+      for (let i = 0; same && i < a.length; i += 1) {
+        if (a[i] !== b[i]) same = false;
+      }
+      safePut(74, same ? 'Deux lectures locales identiques' : 'Variation entre deux lectures', 'info');
+    }
+  } catch (_) {
+    safePut(74, 'Indéterminé', 'unknown');
+  }
+
+  // --- 75..78 : WebGL & WebGL 2 ---
+  let gl1 = null;
+  let gl2 = null;
+  let gl = null;
+
+  try {
+    const hasGlApi = typeof window.WebGLRenderingContext !== 'undefined' || typeof window.WebGL2RenderingContext !== 'undefined';
+    const cv1 = document.createElement('canvas');
+    const cv2 = document.createElement('canvas');
+    try { gl1 = cv1.getContext('webgl') || cv1.getContext('experimental-webgl'); } catch (_) { gl1 = null; }
+    try { gl2 = cv2.getContext('webgl2'); } catch (_) { gl2 = null; }
+    gl = gl2 || gl1;
+    if (gl1 && gl2) {
+      safePut(75, 'WebGL 1 et WebGL 2 disponibles', 'visible');
+    } else if (gl2) {
+      safePut(75, 'WebGL 2 seul disponible', 'visible');
+    } else if (gl1) {
+      safePut(75, 'WebGL 1 seul disponible', 'visible');
+    } else if (hasGlApi) {
+      safePut(75, 'Contexte WebGL indisponible', 'unknown');
+    } else {
+      safePut(75, 'API WebGL absente', 'absent');
+    }
+  } catch (_) {
+    safePut(75, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    if (!gl) {
+      safePut(76, 'Contexte WebGL absent', 'absent');
+    } else {
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const unmasked = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : null;
+      const baseRenderer = gl.getParameter(gl.RENDERER);
+      const detailed = typeof unmasked === 'string' && unmasked.trim().length > 0;
+      if (detailed) {
+        safePut(76, 'Chaînes détaillées exposées (masquées)', 'visible');
+      } else if (typeof baseRenderer === 'string' && baseRenderer.trim().length > 0) {
+        safePut(76, 'Chaînes génériques uniquement', 'info');
+      } else {
+        safePut(76, 'Informations de rendu absentes', 'unknown');
+      }
+    }
+  } catch (_) {
+    safePut(76, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    if (!gl || typeof gl.getSupportedExtensions !== 'function') {
+      safePut(77, 'Contexte WebGL absent', 'absent');
+    } else {
+      const exts = gl.getSupportedExtensions();
+      const count = Array.isArray(exts) ? exts.length : 0;
+      safePut(77, count > 0 ? count + ' extensions déclarées' : 'Aucune extension déclarée', count > 0 ? 'visible' : 'info');
+    }
+  } catch (_) {
+    safePut(77, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    if (!gl) {
+      safePut(78, 'Contexte WebGL absent', 'absent');
+    } else {
+      const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+      const prec = typeof gl.getShaderPrecisionFormat === 'function'
+        ? gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)
+        : null;
+      const hasPrec = Boolean(prec && typeof prec.precision === 'number');
+      const parts = [];
+      if (typeof maxTex === 'number' && maxTex > 0) parts.push('texture max ' + maxTex + ' px');
+      if (hasPrec) parts.push('précision shader exposée');
+      safePut(78, parts.length ? parts.join(', ') : 'Limites non exposées', parts.length ? 'visible' : 'info');
+    }
+  } catch (_) {
+    safePut(78, 'Indéterminé', 'unknown');
+  }
+
+  // --- 79..80 : WebGPU ---
+  let gpuAdapter = null;
+  try {
+    if (!navigator.gpu || typeof navigator.gpu.requestAdapter !== 'function') {
+      safePut(79, 'API WebGPU absente', 'absent');
+    } else {
+      gpuAdapter = await navigator.gpu.requestAdapter();
+      if (gpuAdapter) {
+        safePut(79, 'Adaptateur WebGPU accessible', 'visible');
+      } else {
+        safePut(79, 'Adaptateur indisponible', 'unknown');
+      }
+    }
+  } catch (_) {
+    safePut(79, 'Adaptateur indisponible', 'unknown');
+  }
+
+  try {
+    if (!gpuAdapter) {
+      safePut(80, 'Adaptateur WebGPU indisponible', 'absent');
+    } else {
+      const featCount = gpuAdapter.features && typeof gpuAdapter.features.size === 'number'
+        ? gpuAdapter.features.size
+        : 0;
+      const hasLimits = Boolean(gpuAdapter.limits);
+      safePut(80, featCount + ' fonctions' + (hasLimits ? ', limites exposées' : ''), 'visible');
+    }
+  } catch (_) {
+    safePut(80, 'Indéterminé', 'unknown');
+  }
+
+  // --- 81..85 : Polices génériques et géométrie du texte (sans sondage de polices installées) ---
+  try {
+    if (!c2dCtx || typeof c2dCtx.measureText !== 'function') {
+      safePut(81, 'Mesure Canvas indisponible', 'absent');
+    } else {
+      const widths = ['serif', 'sans-serif', 'monospace'].map(function (fam) {
+        c2dCtx.font = '16px ' + fam;
+        return Math.round(c2dCtx.measureText('Hamburgefonstiv').width * 100);
+      });
+      const distinct = new Set(widths).size;
+      safePut(
+        81,
+        distinct > 1 ? 'Familles génériques distinctes mesurables' : 'Familles génériques uniformes',
+        distinct > 1 ? 'visible' : 'info'
+      );
+    }
+  } catch (_) {
+    safePut(81, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    if (!c2dCtx || typeof c2dCtx.measureText !== 'function') {
+      safePut(82, 'Mesure Canvas indisponible', 'absent');
+    } else {
+      c2dCtx.font = '16px sans-serif';
+      const wA = c2dCtx.measureText('A').width;
+      const wU = c2dCtx.measureText('\u2603').width;
+      const diff = Number.isFinite(wA) && Number.isFinite(wU) && Math.abs(wA - wU) > 0.01;
+      safePut(82, diff ? 'Différences de glyphes mesurables' : 'Largeurs de glyphes proches', diff ? 'visible' : 'info');
+    }
+  } catch (_) {
+    safePut(82, 'Indéterminé', 'unknown');
+  }
+
+  let rectFirst = null;
+  try {
+    if (!document.body || typeof document.createElement !== 'function') {
+      safePut(83, 'DOM indisponible', 'unknown');
+    } else {
+      const span = document.createElement('span');
+      span.textContent = 'Mesure neutre 123';
+      span.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;font:16px sans-serif;';
+      document.body.appendChild(span);
+      try {
+        rectFirst = span.getBoundingClientRect();
+      } finally {
+        span.remove();
+      }
+      if (rectFirst && rectFirst.width > 0) {
+        const subpixel = (rectFirst.width % 1 !== 0) || (rectFirst.height % 1 !== 0);
+        safePut(83, subpixel ? 'Fractions de pixel exposées' : 'Dimensions entières exposées', subpixel ? 'visible' : 'info');
+      } else {
+        safePut(83, 'Géométrie non mesurée', 'unknown');
+      }
+    }
+  } catch (_) {
+    safePut(83, 'Indéterminé', 'unknown');
+  }
+
+  let textMetricFirst = null;
+  try {
+    if (!c2dCtx || typeof c2dCtx.measureText !== 'function') {
+      safePut(84, 'Mesure Canvas indisponible', 'absent');
+    } else {
+      c2dCtx.font = '16px sans-serif';
+      const m = c2dCtx.measureText('neutre');
+      textMetricFirst = m.width;
+      const fine =
+        typeof m.actualBoundingBoxAscent === 'number' ||
+        (typeof m.width === 'number' && m.width % 1 !== 0);
+      safePut(84, fine ? 'Métriques typographiques fines exposées' : 'Largeur basique exposée', fine ? 'visible' : 'info');
+    }
+  } catch (_) {
+    safePut(84, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    if (!c2dCtx || textMetricFirst === null) {
+      safePut(85, 'Mesure texte indisponible', 'absent');
+    } else {
+      c2dCtx.font = '16px sans-serif';
+      const second = c2dCtx.measureText('neutre').width;
+      const stable = Math.abs(second - textMetricFirst) < 1e-6;
+      safePut(85, stable ? 'Rendu texte local stable' : 'Variation locale détectée', 'info');
+    }
+  } catch (_) {
+    safePut(85, 'Indéterminé', 'unknown');
+  }
+
+  // --- 86..88 : Audio synthétique hors ligne (aucun micro, aucune lecture sonore) ---
+  const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext || null;
+  let audioRendered1 = null;
+  let audioRate = null;
+  let audioMaxCh = null;
+
+  async function renderSynthAudio() {
+    const ctx = new OfflineCtx(1, 256, 44100);
+    audioRate = ctx.sampleRate;
+    audioMaxCh = ctx.destination && typeof ctx.destination.maxChannelCount === 'number'
+      ? ctx.destination.maxChannelCount
+      : null;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = 440;
+    osc.connect(ctx.destination);
+    osc.start(0);
+    const buf = await ctx.startRendering();
+    return buf.getChannelData(0);
+  }
+
+  try {
+    if (!OfflineCtx) {
+      safePut(86, 'API audio hors ligne absente', 'absent');
+    } else {
+      audioRendered1 = await renderSynthAudio();
+      safePut(86, audioRendered1 && audioRendered1.length > 0 ? 'Traitement synthétique possible' : 'Sortie audio vide', audioRendered1 && audioRendered1.length > 0 ? 'visible' : 'info');
+    }
+  } catch (_) {
+    safePut(86, 'Traitement audio impossible', 'unknown');
+  }
+
+  try {
+    if (!OfflineCtx || audioRate === null) {
+      safePut(87, 'Paramètres audio indisponibles', 'absent');
+    } else {
+      const chTxt = audioMaxCh !== null ? ', max ' + audioMaxCh + ' canaux' : '';
+      safePut(87, audioRate + ' Hz' + chTxt, 'visible');
+    }
+  } catch (_) {
+    safePut(87, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    if (!OfflineCtx || !audioRendered1) {
+      safePut(88, 'Calcul audio indisponible', 'absent');
+    } else {
+      const audioRendered2 = await renderSynthAudio();
+      let identical = audioRendered1.length === audioRendered2.length;
+      for (let i = 0; identical && i < audioRendered1.length; i += 1) {
+        if (audioRendered1[i] !== audioRendered2[i]) identical = false;
+      }
+      audioRendered1 = null;
+      safePut(88, identical ? 'Deux calculs locaux identiques' : 'Variation entre deux calculs', 'info');
+    }
+  } catch (_) {
+    audioRendered1 = null;
+    safePut(88, 'Indéterminé', 'unknown');
+  }
+
+  // --- 89..91 : Codecs & synthèse vocale ---
+  try {
+    const aEl = document.createElement('audio');
+    if (!aEl || typeof aEl.canPlayType !== 'function') {
+      safePut(89, 'Élément audio absent', 'absent');
+    } else {
+      const codecs = [
+        'audio/ogg; codecs="vorbis"',
+        'audio/mpeg',
+        'audio/mp4; codecs="mp4a.40.2"',
+        'audio/webm; codecs="opus"',
+        'audio/flac',
+      ];
+      let ok = 0;
+      for (let i = 0; i < codecs.length; i += 1) {
+        if (aEl.canPlayType(codecs[i])) ok += 1;
+      }
+      safePut(89, ok + '/' + codecs.length + ' familles audio déclarées', ok > 0 ? 'visible' : 'info');
+    }
+  } catch (_) {
+    safePut(89, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    const vEl = document.createElement('video');
+    if (!vEl || typeof vEl.canPlayType !== 'function') {
+      safePut(90, 'Élément vidéo absent', 'absent');
+    } else {
+      const codecs = [
+        'video/mp4; codecs="avc1.42E01E"',
+        'video/webm; codecs="vp9"',
+        'video/webm; codecs="av01.0.04M.08"',
+        'video/ogg; codecs="theora"',
+      ];
+      let ok = 0;
+      for (let i = 0; i < codecs.length; i += 1) {
+        if (vEl.canPlayType(codecs[i])) ok += 1;
+      }
+      safePut(90, ok + '/' + codecs.length + ' familles vidéo déclarées', ok > 0 ? 'visible' : 'info');
+    }
+  } catch (_) {
+    safePut(90, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    if (!window.speechSynthesis || typeof window.speechSynthesis.getVoices !== 'function') {
+      safePut(91, 'API synthèse vocale absente', 'absent');
+    } else {
+      const voices = window.speechSynthesis.getVoices();
+      const n = Array.isArray(voices) ? voices.length : 0;
+      safePut(91, n > 0 ? n + ' voix déclarées (noms masqués)' : 'API présente, 0 voix listée', n > 0 ? 'visible' : 'info');
+    }
+  } catch (_) {
+    safePut(91, 'Indéterminé', 'unknown');
+  }
+
+  // --- 92..103 : Permissions & interfaces matérielles (lecture seule, aucune capture) ---
+  try {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') {
+      safePut(92, 'API périphériques absente', 'absent');
+    } else {
+      const devs = await navigator.mediaDevices.enumerateDevices();
+      const kinds = new Set();
+      let labeled = false;
+      for (let i = 0; i < devs.length; i += 1) {
+        if (devs[i] && devs[i].kind) kinds.add(devs[i].kind);
+        if (devs[i] && typeof devs[i].label === 'string' && devs[i].label.trim().length > 0) {
+          labeled = true;
+        }
+      }
+      if (kinds.size === 0) {
+        safePut(92, 'Aucune catégorie exposée', 'info');
+      } else {
+        safePut(
+          92,
+          kinds.size + ' catégories, ' + (labeled ? 'libellés exposés' : 'libellés masqués'),
+          labeled ? 'visible' : 'info'
+        );
+      }
+    }
+  } catch (_) {
+    safePut(92, 'Énumération impossible', 'unknown');
+  }
+
+  async function reportMediaPerm(id, permName, label) {
+    try {
+      const hasApi = Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+      if (!hasApi) {
+        safePut(id, 'API ' + label + ' absente', 'absent');
+        return;
+      }
+      const st = await queryPerm(permName);
+      if (st === 'denied') {
+        safePut(id, 'Permission refusée', 'blocked');
+      } else if (st === 'granted') {
+        safePut(id, 'Autorisé (aucune capture)', 'visible');
+      } else if (st === 'prompt') {
+        safePut(id, 'Demande possible (non ouverte)', 'info');
+      } else {
+        safePut(id, 'API présente, statut non consultable', 'unknown');
+      }
+    } catch (_) {
+      safePut(id, 'Indéterminé', 'unknown');
+    }
+  }
+
+  await reportMediaPerm(93, 'microphone', 'micro');
+  await reportMediaPerm(94, 'camera', 'caméra');
+
+  try {
+    if (!('geolocation' in navigator) || !navigator.geolocation) {
+      safePut(95, 'API géolocalisation absente', 'absent');
+    } else {
+      const st = await queryPerm('geolocation');
+      if (st === 'denied') {
+        safePut(95, 'Permission refusée', 'blocked');
+      } else if (st === 'granted') {
+        safePut(95, 'Autorisée (position non lue)', 'visible');
+      } else if (st === 'prompt') {
+        safePut(95, 'Demande possible (non sollicitée)', 'info');
+      } else {
+        safePut(95, 'API présente, statut indéterminé', 'unknown');
+      }
+    }
+  } catch (_) {
+    safePut(95, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    if (typeof window.Notification === 'undefined') {
+      safePut(96, 'API notifications absente', 'absent');
+    } else {
+      const p = window.Notification.permission;
+      if (p === 'denied') safePut(96, 'Notifications refusées', 'blocked');
+      else if (p === 'granted') safePut(96, 'Autorisées (aucun envoi)', 'visible');
+      else if (p === 'default') safePut(96, 'Demande possible', 'info');
+      else safePut(96, 'Statut inconnu', 'unknown');
+    }
+  } catch (_) {
+    safePut(96, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    const hasBat = typeof navigator.getBattery === 'function';
+    safePut(97, hasBat ? 'API présente (niveau non lu)' : 'API batterie absente', hasBat ? 'visible' : 'absent');
+  } catch (_) {
+    safePut(97, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    const hasBt = Boolean('bluetooth' in navigator && navigator.bluetooth);
+    safePut(98, hasBt ? 'API présente (sans recherche)' : 'API Bluetooth absente', hasBt ? 'visible' : 'absent');
+  } catch (_) {
+    safePut(98, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    const hasMotion =
+      typeof window.DeviceMotionEvent !== 'undefined' ||
+      typeof window.DeviceOrientationEvent !== 'undefined' ||
+      typeof window.Accelerometer !== 'undefined';
+    safePut(99, hasMotion ? 'API mouvement déclarée (non lue)' : 'API capteurs absente', hasMotion ? 'visible' : 'absent');
+  } catch (_) {
+    safePut(99, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    if (!navigator.clipboard) {
+      safePut(100, 'API presse-papiers absente', 'absent');
+    } else {
+      const st = await queryPerm('clipboard-read');
+      if (st === 'denied') safePut(100, 'Lecture refusée', 'blocked');
+      else if (st === 'granted') safePut(100, 'Lecture autorisée (non lue)', 'visible');
+      else if (st === 'prompt') safePut(100, 'Demande requise (non lue)', 'info');
+      else safePut(100, 'API présente, statut non consultable', 'info');
+    }
+  } catch (_) {
+    safePut(100, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    const hasScreen = Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
+    safePut(101, hasScreen ? 'API présente (sans sélecteur)' : 'API capture écran absente', hasScreen ? 'visible' : 'absent');
+  } catch (_) {
+    safePut(101, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    const hasUsb = Boolean('usb' in navigator && navigator.usb);
+    const hasSerial = Boolean('serial' in navigator && navigator.serial);
+    if (hasUsb && hasSerial) safePut(102, 'Interfaces USB et série présentes', 'visible');
+    else if (hasUsb) safePut(102, 'Interface USB présente', 'visible');
+    else if (hasSerial) safePut(102, 'Interface série présente', 'visible');
+    else safePut(102, 'Interfaces USB et série absentes', 'absent');
+  } catch (_) {
+    safePut(102, 'Indéterminé', 'unknown');
+  }
+
+  try {
+    const pol = document.permissionsPolicy || document.featurePolicy || null;
+    if (!pol || typeof pol.allowedFeatures !== 'function') {
+      safePut(103, 'Politique document non exposée', 'absent');
+    } else {
+      const allowed = pol.allowedFeatures();
+      const total = typeof pol.features === 'function' ? pol.features().length : allowed.length;
+      const restricted = Math.max(0, total - allowed.length);
+      safePut(
+        103,
+        restricted > 0
+          ? restricted + ' restrictions actives sur ' + total
+          : total + ' fonctions autorisées par la politique',
+        'info'
+      );
+    }
+  } catch (_) {
+    safePut(103, 'Indéterminé', 'unknown');
+  }
+};
+
+;
+const labels={visible:'Exposé',blocked:'Refusé',absent:'Absent',info:'Constat',unknown:'Indéterminé',skip:'Non testé'}
+const skipped=id=>{
+  if([4,5,6].includes(id))return 'Nécessite une zone DNS témoin et un résolveur de référence.'
+  if([8,9,10,11].includes(id))return 'Aucune négociation ICE ni requête STUN lancée.'
+  if([12,13,14,54,55].includes(id))return 'Base de géolocalisation et de réseaux non configurée.'
+  if(id<=32)return backend?'Non observable sur cette requête.':'Ouvrir la version serveur de Dektès.'
+  return ({70:'Nécessite une visite sans JavaScript.',112:'Nécessite deux origines distinctes.',113:'Nécessite un témoin conservé entre sessions.',116:'Aucune ressource publicitaire de référence chargée.',118:'Aucune balise envoyée.',124:'Indiquer une IP attendue et utiliser un serveur distant.'})[id]||'Exécuter deux analyses comparables.'
+}
+async function scanNetwork(put,expected){
+  const rtc=typeof RTCPeerConnection==='function'
+  put(7,rtc?'API disponible':'API absente',rtc?'visible':'absent')
+  if(!backend)return
+  const started=performance.now()
+  let data
+  try{
+    const r=await fetch('/api/observe',{credentials:'omit',cache:'no-store',redirect:'error',headers:{'X-Dektes':'1'},signal:AbortSignal.timeout(3500)})
+    if(!r.ok)throw Error()
+    data=await r.json()
+  }catch{
+    for(const id of [1,2,15,16,17,18,19,20,21,23,24,25,28])put(id,'Serveur injoignable','unknown')
+    return
+  }
+  put(32,Math.round(performance.now()-started)+' ms pour la requête HTTP complète, traitement compris','info')
+  const {headers:h,address,family,protocol,tls}=data
+  if(address){
+    put(family===4?1:2,address,'visible')
+    if(expected){
+      const normalize=x=>x.includes(':')?new URL('http://['+x+']/').hostname:x
+      try{
+        const match=normalize(address)===normalize(expected)
+        put(124,match?'Adresse conforme':'Adresse différente de celle attendue',match?'info':'visible')
+      }catch{put(124,'Adresse invalide','unknown')}
+    }
+  }
+  for(const [id,key] of [[15,'user-agent'],[16,'accept-language'],[17,'accept'],[18,'accept-encoding'],[23,'sec-gpc'],[24,'dnt']])
+    put(id,h[key]||'Non reçu',h[key]?'visible':'absent')
+  put(19,data.referrer?'Présent, valeur ignorée':'Absent sur la sonde',data.referrer?'visible':'absent')
+  put(20,[h['sec-fetch-site'],h['sec-fetch-mode']].filter(Boolean).join(' · ')||'En-têtes absents','info')
+  const hints=Object.keys(h).filter(k=>k.startsWith('sec-ch-')).map(k=>h[k])
+  put(21,hints.join(' · ')||'Non reçus',hints.length?'visible':'absent')
+  put(25,data.proxy?'En-tête de relais présent':'Aucun en-tête de relais reçu','info')
+  if(tls)put(26,tls,'info')
+  if(protocol){
+    put(28,protocol,'info')
+    put(29,protocol.startsWith('HTTP/2')?'HTTP/2 utilisé, paramètres non mesurés':'HTTP/2 non observé sur cette requête','info')
+    put(30,protocol.startsWith('HTTP/3')?'HTTP/3 utilisé':'HTTP/3 non observé sur cette requête','info')
+  }
+}
+const requestDone=req=>new Promise((resolve,reject)=>{
+  req.onsuccess=()=>resolve(req.result)
+  req.onerror=()=>reject(req.error)
+  req.onblocked=()=>reject(Error())
+})
+async function scanStorage(put){
+  const key='dektes_'+crypto.getRandomValues(new Uint32Array(4)).join('_')
+  let cleaned=0,errors=0
+  async function check(id,read,clear){
+    try{
+      const value=await read()
+      put(id,value||'Non vérifié',value?'visible':'unknown')
+    }catch(e){
+      const refused=['SecurityError','NotAllowedError'].includes(e.name)
+      put(id,refused?'Accès refusé':'Opération impossible',refused?'blocked':'unknown')
+    }finally{
+      if(clear)try{if(await clear())cleaned++;else errors++}catch{errors++}
+    }
+  }
+  const api=(id,value)=>put(id,value?'Disponible':'Indisponible',value?'visible':'absent')
+  api(104,navigator.cookieEnabled)
+  api(110,'serviceWorker' in navigator)
+  api(117,!!navigator.sendBeacon)
+  for(const [id,k] of [[114,'globalPrivacyControl'],[115,'doNotTrack']])
+    put(id,String(navigator[k]??'Non déclaré'),navigator[k]==null?'absent':'info')
+  const jobs=[]
+  if(location.protocol!=='file:'){
+    const exists=()=>document.cookie.split(';').some(c=>c.trim()===key+'=1')
+    jobs.push(check(105,()=>{document.cookie=key+'=1; SameSite=Strict; Max-Age=30';return exists()&&'Écriture et lecture'},()=>{
+      document.cookie=key+'=; SameSite=Strict; Max-Age=0';return !exists()
+    }))
+  }else put(105,'Fichier hors ligne','skip')
+  for(const [id,k] of [[106,'localStorage'],[107,'sessionStorage']])
+    jobs.push(check(id,()=>{window[k].setItem(key,'1');return window[k].getItem(key)==='1'&&'Écriture et lecture'},()=>{
+      window[k].removeItem(key);return window[k].getItem(key)===null
+    }))
+  if('indexedDB' in window)jobs.push(check(108,async()=>{
+    const db=await requestDone(indexedDB.open(key))
+    db.close()
+    return 'Création réussie'
+  },async()=>{await requestDone(indexedDB.deleteDatabase(key));return true}))
+  else api(108,false)
+  if('caches' in window)jobs.push(check(109,async()=>{await caches.open(key);return 'Création réussie'},async()=>{
+    await caches.delete(key);return !(await caches.has(key))
+  }))
+  else api(109,false)
+  if(navigator.storage?.estimate)jobs.push(check(111,async()=>{
+    const {quota}=await navigator.storage.estimate()
+    return Number.isFinite(quota)&&Math.round(quota/1048576)+' Mio annoncés'
+  }))
+  else api(111,false)
+  await Promise.all(jobs)
+  put(127,cleaned+' suppressions vérifiées'+(errors?' · '+errors+' non confirmées':''),errors?'unknown':'info')
+}
+
+;
+const $=id=>document.getElementById(id)
+const el=(tag,text='',cls='')=>{
+  const node=document.createElement(tag)
+  node.textContent=text
+  node.className=cls
+  return node
+}
+for(let i=0;i<32;i++){
+  const ring=document.createElementNS('http://www.w3.org/2000/svg','ellipse')
+  const r=17+i*4
+  for(const [k,v] of Object.entries({rx:r,ry:r*(1.3-i*.022),fill:'none',stroke:i%6?'#88b6a6':'#ffbf73','stroke-width':i%6?.85:1.55,transform:'rotate('+(i*4-46)+')'}))ring.setAttribute(k,v)
+  $('print').append(ring)
+}
+$('mode').textContent=backend?'Sonde serveur':'Analyse locale'
+$('route').hidden=!backend
+if(backend)$('intro').textContent='Comparez les données accessibles à une page et les en-têtes reçus par ce serveur. Les mesures du navigateur restent dans cet onglet.'
+$('about').onclick=()=>$('help').showModal()
+const groups=[...new Set(catalogue.map(x=>x.group))]
+const fold=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+const valid=s=>typeof s==='string'&&Object.hasOwn(labels,s)
+let current,base,changed=new Set(),showIP=false
+const reduced=results=>({version:1,states:catalogue.map(({id})=>results[id].state)})
+function parseReport(str){
+  const r=JSON.parse(str)
+  if(r?.version!==1||!Array.isArray(r.states)||r.states.length!==catalogue.length||!r.states.every(valid))throw Error()
+  return Object.fromEntries(r.states.map((state,i)=>[i+1,{state}]))
+}
+function render(){
+  const q=fold($('search').value.trim()),f=$('filter').value
+  const root=$('list')
+  const expanded=[...root.querySelectorAll('details[open]')].map(d=>d.id)
+  root.replaceChildren()
+  let total=0
+  for(const [i,group] of groups.entries()){
+    const rows=catalogue.filter(x=>x.group===group&&fold(x.name+' '+group+' '+x.note).includes(q)&&
+      (!f||(f==='priority'?x.priority==='Prioritaire':f==='diff'?changed.has(x.id):current?.[x.id].state===f)))
+    if(!rows.length)continue
+    total+=rows.length
+    const box=el('details','','family'),head=el('summary')
+    box.id='g'+i
+    box.open=!!(q||f)||expanded.includes(box.id)
+    const seen=rows.filter(x=>current?.[x.id].state==='visible').length
+    head.append(el('span',String(i+1).padStart(2,'0'),'num'),el('span',group),el('small',(current?seen+' exposé(s) / ':'')+rows.length))
+    box.append(head)
+    for(const x of rows){
+      const d=el('details','','item'),s=el('summary'),v=current?.[x.id]
+      d.id='c'+x.id
+      d.open=expanded.includes(d.id)
+      const sensitive=v&&x.id<=2&&v.state==='visible'
+      s.append(el('span',x.name),el('span',sensitive&&!showIP?'Adresse masquée':v?.value??x.mode,'value'),el('em',v?labels[v.state]:x.priority,v?.state))
+      d.append(s)
+      if(changed.has(x.id))d.append(el('p','Changement · '+labels[base[x.id].state]+' → '+labels[v.state]+(base[x.id].state===v.state?' (valeur différente)':'')))
+      if(changed.has(x.id)&&x.id>2&&base[x.id].value!==undefined)
+        d.append(el('p','Première analyse · '+base[x.id].value))
+      if(sensitive){
+        const toggle=el('button',showIP?'Masquer mon IP':'Afficher mon IP')
+        toggle.onclick=()=>{showIP=!showIP;render()}
+        d.append(toggle)
+      }
+      d.append(el('p',x.note))
+      box.append(d)
+    }
+    root.append(box)
+  }
+  $('heading').textContent=(current?'Résultats':'Contrôles disponibles')+' · '+total
+  if(!total)root.append(el('p','Aucun contrôle pour cette sélection.'))
+}
+$('search').oninput=render
+$('filter').onchange=render
+function summary(){
+  $('balance').hidden=false
+  const findings=$('findings')
+  findings.replaceChildren()
+  function explain(id,message){
+    const link=el('button',message+' →')
+    link.onclick=()=>{
+      $('filter').value=$('search').value=''
+      render()
+      const item=$('c'+id)
+      item.parentNode.open=item.open=true
+      item.firstChild.focus()
+      item.scrollIntoView({block:'center'})
+    }
+    findings.append(link)
+  }
+  if(current[124].state!=='skip')explain(124,current[124].value)
+  else if($('ip').value.trim())explain(124,'Adresse attendue non vérifiée')
+  for(const id of [93,94,95]){
+    if(current[id].state==='visible')explain(id,catalogue[id-1].name+' · permission déjà accordée')
+  }
+  if(current[127].state==='unknown')explain(127,'Nettoyage à vérifier')
+  if(current[125].state==='visible')explain(125,'Ressource tierce observée')
+  if(backend&&current[15].state==='unknown')explain(15,'Sonde HTTP indisponible')
+  if(current[15].state==='visible'&&navigator.userAgent!==current[15].value)
+    explain(15,'Agent HTTP différent de celui lu dans la page')
+  $('counts').replaceChildren()
+  $('filter').length=2
+  for(const [state,title] of Object.entries({...labels,diff:'Changements'})){
+    if(state==='diff'&&!base)continue
+    const n=state==='diff'?changed.size:Object.values(current).filter(x=>x.state===state).length
+    $('filter').add(new Option(title,state))
+    const b=el('button',title+' · '+n,state)
+    b.onclick=()=>{$('filter').value=$('filter').value===state?'':state;render()}
+    $('counts').append(b)
+  }
+  $('delta').textContent=base?(base[33].value===undefined?'Comparaison des états importés.':'Comparaison avec la première analyse de cet onglet.')+' Les écarts ne prouvent pas un gain d’anonymat.':'Sélectionnez un état pour filtrer les résultats. Relancez pour comparer.'
+}
+async function scan(){
+  const expected=$('ip').value.trim()
+  if(expected&&!(/^[0-9a-f:.]+$/i.test(expected)&&(expected.includes(':')||(/^\d{1,3}(\.\d{1,3}){3}$/.test(expected)&&expected.split('.').every(x=>Number(x)<=255))))){
+    $('status').textContent='Vérifiez le format de l’adresse IP.'
+    return
+  }
+  if(expected.includes(':')){
+    try{new URL('http://['+expected+']/')}catch{
+      $('status').textContent='Vérifiez le format IPv6.'
+      return
+    }
+  }
+  $('status').textContent='Analyse en cours…'
+  for(const id of ['run','reset','import','ip'])$(id).disabled=true
+  try{
+    const results={}
+    let done=false
+    const put=(id,value,state)=>{if(!done&&valid(state))results[id]={value:String(value),state}}
+    let timer
+    const tasks=[scanBrowser,scanMedia,scanStorage,scanNetwork].map(fn=>Promise.resolve().then(()=>fn(put,expected)))
+    await Promise.race([Promise.allSettled(tasks),new Promise(resolve=>{timer=setTimeout(resolve,9000)})])
+    clearTimeout(timer)
+    for(const {id} of catalogue)if(!results[id]){
+      if((backend&&[15,16,17,18,19,20,21,23,24,25].includes(id))||id===7||(id>=33&&id<=103&&![54,55,70].includes(id))||(id>=104&&id<=117&&![112,113,116].includes(id))||id===127)
+        put(id,'Erreur ou délai dépassé','unknown')
+      else put(id,skipped(id),'skip')
+    }
+    const external=performance.getEntriesByType('resource').filter(e=>/^https?:/.test(e.name)&&new URL(e.name).origin!==location.origin)
+    put(125,external.length+' ressource(s) tierce(s) dans Resource Timing',external.length?'visible':'info')
+    put(126,'Export limité aux états','info')
+    if(!base&&current)base=current
+    changed.clear()
+    if(base){
+      let comparable=0
+      for(let id=1;id<=118;id++){
+        const a=base[id],b=results[id]
+        if(a.state!==b.state||a.value!==undefined&&a.value!==b.value)changed.add(id)
+        if(![a.state,b.state].some(x=>['skip','unknown'].includes(x)))comparable++
+      }
+      const raw=base[33].value!==undefined
+      if(raw)put(119,changed.size+' différences sur les contrôles 1 à 118','info')
+      put(120,raw?([33,58,59,28].some(id=>changed.has(id))?'Navigateur, fenêtre, densité ou protocole différent':'Aucun écart de contexte détecté'):'États seuls, contexte non vérifiable','info')
+      put(121,raw?'Voir le filtre Changements':'Valeurs brutes non importées',raw?'info':'skip')
+      put(123,comparable+' contrôles interprétables des deux côtés sur 118','info')
+    }
+    put(122,'Voir la répartition des états','info')
+    done=true
+    current=results
+    showIP=false
+    $('search').value=$('filter').value=''
+    summary()
+    render()
+    $('status').textContent='Analyse terminée · '+Object.values(results).filter(x=>!['unknown','skip'].includes(x.state)).length+' résultats interprétables sur '+catalogue.length
+    $('run').textContent='Relancer l’analyse ↗'
+  }finally{
+    for(const id of ['run','reset','import','ip'])$(id).disabled=false
+  }
+}
+$('run').onclick=scan
+$('reset').onclick=()=>{
+  base=current=null
+  changed.clear()
+  showIP=false
+  $('ip').value=$('search').value=$('filter').value=$('status').textContent=''
+  $('balance').hidden=true
+  $('counts').replaceChildren()
+  $('findings').replaceChildren()
+  $('delta').textContent=''
+  $('filter').length=2
+  $('run').textContent='Lancer l’analyse ↗'
+  $('list').replaceChildren()
+  render()
+}
+$('import').onclick=()=>$('file').click()
+$('file').onchange=async()=>{
+  const file=$('file').files[0]
+  $('file').value=''
+  if(!file)return
+  try{
+    if(file.size>8192)throw Error()
+    const parsed=parseReport(await file.text())
+    $('reset').click()
+    base=parsed
+    $('status').textContent='Référence importée. Lancez une analyse pour comparer les états.'
+  }catch{$('status').textContent='Ce fichier n’est pas un rapport Dektès compatible.'}
+}
+$('save').onclick=()=>{
+  const a=el('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(reduced(current))],{type:'application/json'}))
+  a.download='dektes.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+render()
+</script>
+</body></html>

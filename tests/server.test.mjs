@@ -1,0 +1,70 @@
+import {test,after} from 'node:test'
+import assert from 'node:assert/strict'
+import {once} from 'node:events'
+import {request} from 'node:http'
+import {readFileSync} from 'node:fs'
+import {build,rows} from '../build.mjs'
+import {application} from '../server.mjs'
+
+const local=application(),hosted=application('https://scan.example')
+for(const server of [local,hosted]){
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  after(()=>server.close())
+}
+function query(path,headers={},method='GET',server=local){
+  return new Promise((resolve,reject)=>{
+    request({hostname:'127.0.0.1',port:server.address().port,path,method,headers},res=>{
+      let body=''
+      res.on('data',d=>body+=d)
+      res.on('end',()=>resolve({body,status:res.statusCode,headers:res.headers}))
+    }).on('error',reject).end()
+  })
+}
+const api='/api/observe', probe={'X-Dektes':'1'}
+for(const [path,h,method,status] of [
+  ['/',{},'GET',200],['/index.html',{},'GET',200],['/',{host:'evil.invalid'},'GET',403],
+  ['/../LICENSE',{},'GET',404],['/.git/config',{},'GET',404],[api,{},'GET',403],
+  [api,probe,'POST',405],[api,probe,'OPTIONS',405],[api,probe,'GET',200],
+  [api,{...probe,origin:'https://evil.invalid'},'GET',403],
+  [api,{...probe,'sec-fetch-site':'cross-site'},'GET',403]
+])test(method+' '+path+' '+status+' '+Object.keys(h).join('/'),async()=>{
+  const r=await query(path,h,method)
+  assert.equal(r.status,status)
+  assert.equal(r.headers['cache-control'],'no-store')
+  assert.equal(r.headers['access-control-allow-origin'],undefined)
+  assert.match(r.headers['content-security-policy'],/frame-ancestors 'none'/)
+})
+test('aucun secret ni IP déclarée par le client en local',async()=>{
+  const {body}=await query(api,{...probe,cookie:'secret',authorization:'secret',referer:'https://secret.test/','X-Dektes-IP':'192.0.2.1','X-Forwarded-For':'secret','X-Dektes-TLS':'1.3'})
+  assert.doesNotMatch(body,/secret|192\.0/)
+  assert.equal(JSON.parse(body).address,null)
+  assert.equal(JSON.parse(body).tls,null)
+})
+for(const [ip,family] of [['192.0.2.5',4],['2001:db8::1',6],['invalid',0]])
+  test('adresse du frontal · famille '+family,async()=>{
+    const r=await query(api,{...probe,host:'scan.example','x-dektes-ip':ip,'x-dektes-proto':'HTTP/2.0','x-dektes-tls':'tls1.3'},'GET',hosted)
+    const result=JSON.parse(r.body)
+    assert.equal(result.family,family)
+    assert.equal(result.protocol,'HTTP/2.0')
+    assert.equal(result.tls,'tls1.3')
+  })
+test('origine invalide',()=>assert.throws(()=>application('http://insecure.example')))
+test('catalogue complet',()=>{
+  assert.equal(rows.length,127)
+  assert.equal(new Set(rows.map(r=>r.group)).size,9)
+  assert.equal(new Set(rows.map(r=>r.name)).size,127)
+})
+test('livrable autonome reproductible',()=>{
+  const page=build()
+  assert.equal(page,readFileSync('dist/index.html','utf8'))
+  assert.doesNotMatch(page,/\bsrc=|innerHTML|\.getUserMedia\(|\.getCurrentPosition\(|\.sendBeacon\(/)
+  assert.match(page,/default-src 'none'/)
+  new Function(page.split('<script>')[1].split('</script>')[0])
+})
+test('100 requêtes concurrentes sans mélange des réponses',async()=>{
+  await Promise.all(Array.from({length:100},async(_,i)=>{
+    const r=await query(api,{...probe,'user-agent':'client-'+i})
+    assert.equal(JSON.parse(r.body).headers['user-agent'],'client-'+i)
+  }))
+})
